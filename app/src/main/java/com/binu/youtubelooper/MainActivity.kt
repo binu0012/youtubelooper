@@ -721,6 +721,7 @@ class MainActivity : ComponentActivity() {
     private fun load(id: String, t: String, a0: Float? = null, b0: Float? = null) {
         val token = ++loadToken
         videoId = id
+        expandedId = null // close any open song in My songs
         recent.removeAll { it.id == id }
         recent.add(0, Favorite(id, t.ifBlank { favs.firstOrNull { it.id == id }?.title ?: "" }))
         while (recent.size > 15) recent.removeAt(recent.size - 1)
