@@ -678,13 +678,16 @@ class MainActivity : ComponentActivity() {
                 if (!playing) togglePlay()
                 toast("Back to the start")
             }
-            setOnTouchListener { _, e ->
+            setOnTouchListener { v, e ->
                 when (e.actionMasked) {
                     android.view.MotionEvent.ACTION_DOWN -> { restarted = false; ui.postDelayed(restart, 1000) }
                     android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> ui.removeCallbacks(restart)
                 }
                 // after a restart, swallow the lift so it doesn't also jump to A
-                restarted && e.actionMasked == android.view.MotionEvent.ACTION_UP
+                if (restarted && e.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                    v.isPressed = false
+                    true
+                } else false
             }
         }
         r1 = keyRow(12, toABig, playBtn, loopBtn)
