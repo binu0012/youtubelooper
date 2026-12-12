@@ -426,7 +426,7 @@ class LoopGlowView(context: Context) : View(context) {
         shape.close()
         c.drawPath(shape, fill)
         // wings: beat out to the sides (seen from above), feather tips swept back
-        val flap = lerp(0.35f + 0.65f * kotlin.math.abs(kotlin.math.sin(t * 17f)), 0.28f, fold)
+        val flap = lerp(0.35f + 0.65f * kotlin.math.abs(kotlin.math.sin(t * 17f)), 0.6f, fold)
         for (side in intArrayOf(-1, 1)) {
             val tipF = -5f; val tipS = side * 21f * flap
             shape.reset()
@@ -482,9 +482,9 @@ class LoopGlowView(context: Context) : View(context) {
         fun wing(near: Boolean) {
             val ang = Math.toRadians(-15.0 + 70.0 * beat * (if (near) 1.0 else 0.85))
             val len = if (near) 27f else 23f
-            // fold = 1: wings swept tight back along the body, like a diving falcon
-            val tf = lerp(-6f + kotlin.math.cos(ang).toFloat() * -len * 0.25f, -24f, fold)
-            val th = lerp(3f + kotlin.math.sin(ang).toFloat() * len, if (near) 3.5f else 5f, fold)
+            // fold = 1: wings half-folded and swept back into a sharp crescent, like a swallow's swoop
+            val tf = lerp(-6f + kotlin.math.cos(ang).toFloat() * -len * 0.25f, -17f, fold)
+            val th = lerp(3f + kotlin.math.sin(ang).toFloat() * len, if (near) 11f else 12.5f, fold)
             // covert feathers
             shape.reset()
             shape.moveTo(X(4f, 2f), Y(4f, 2f))
@@ -666,7 +666,7 @@ class LoopGlowView(context: Context) : View(context) {
                 val turn = (x / 0.35f).coerceIn(0f, 1f)
                 val grow = 1f + 11f * x * x * x                      // rushes at you faster and faster
                 val fade = if (x < 0.78f) 1f else (1f - (x - 0.78f) / 0.22f).coerceIn(0f, 1f)
-                val fold = (x / 0.22f).coerceIn(0f, 1f)              // wings tuck back: a dive, not flapping
+                val fold = (x / 0.22f).coerceIn(0f, 1f)              // wings sweep back (swallow swoop), no flapping
                 // speed streaks trailing behind the diving bird
                 if (x > 0.1f) {
                     line.strokeWidth = 1.6f * d * (1f + grow * 0.15f)
