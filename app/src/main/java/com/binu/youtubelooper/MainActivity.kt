@@ -648,6 +648,7 @@ class MainActivity : ComponentActivity() {
 
         // keep the landscape layout exactly one screen tall
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (!landscape) fitPortraitPlayer()
             val m = landMain ?: return@addOnLayoutChangeListener
             if (searchOverlay.visibility == View.VISIBLE) return@addOnLayoutChangeListener
             val h = scroll.height - col.paddingTop - col.paddingBottom
@@ -823,6 +824,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Portrait: shrink the cover/video so Play, Loop and the A/B buttons
+     * all fit on screen without scrolling.
+     */
+    private fun fitPortraitPlayer() {
+        if (!arrangedPlayer || searchOverlay.visibility == View.VISIBLE || scroll.height == 0) return
+        val lp = playerBox.layoutParams as? LinearLayout.LayoutParams ?: return
+        val w = resources.displayMetrics.widthPixels - 24.dp
+        val strip = if (loopStrip.visibility == View.VISIBLE) 10.dp + 52.dp else 0
+        val above = col.paddingTop + 64.dp + 12.dp +          // search, gap
+            8.dp + 56.dp + 10.dp + 56.dp + 4.dp + times.height.coerceAtLeast(24.dp) + strip +
+            14.dp + 88.dp + 10.dp + 80.dp + 8.dp               // Play/Loop, A/B, breathing room
+        val target = (scroll.height - above).coerceIn(96.dp, (w * 9 / 16).coerceAtMost(420.dp))
+        if (abs(lp.height - target) > 2) {
+            lp.height = target
+            root.post { playerBox.requestLayout() }
+        }
+    }
+
     private fun detach(vararg v: View) = v.forEach { (it.parent as? ViewGroup)?.removeView(it) }
 
     private fun arrange(land: Boolean) {
@@ -856,7 +876,8 @@ class MainActivity : ComponentActivity() {
                 col.add(bar, top = 10, height = 56.dp)
                 col.add(times, top = 4)
                 col.add(loopStrip, top = 10, height = 52.dp)
-                listOf(r5 to 60, r1 to 96, r2 to 84, r3 to 60, r4 to 64).forEachIndexed { i, (r, h) ->
+                // main keys first (Play/Loop, then A/B), extras below
+                listOf(r1 to 88, r2 to 80, r5 to 60, r3 to 60, r4 to 64).forEachIndexed { i, (r, h) ->
                     sizeRow(r, h)
                     col.add(r, top = if (i == 0) 14 else 10, height = h.dp)
                 }
