@@ -1090,7 +1090,6 @@ class MainActivity : ComponentActivity() {
                 if (direct) return
                 playing = state == PlayerConstants.PlayerState.PLAYING
                 if (playing) curAt = SystemClock.elapsedRealtime()
-                if (playing) ui.postDelayed({ fixStart() }, 400) // YouTube's player can start a bit early
                 if (state == PlayerConstants.PlayerState.ENDED && loopOn && a != null) {
                     youTubePlayer.seekTo(a!!); youTubePlayer.play()
                 }
@@ -1100,6 +1099,13 @@ class MainActivity : ComponentActivity() {
 
             override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
                 if (direct) return
+                startTarget?.let { target ->
+                    // first real position from YouTube's player after loading
+                    if (second > 0f) {
+                        startTarget = null
+                        if (second < target - 0.25f) { youTubePlayer.seekTo(target); cur = target; curAt = SystemClock.elapsedRealtime(); lastSeekAt = curAt; return }
+                    }
+                }
                 // ignore stale updates right after we jump back to A
                 if (SystemClock.elapsedRealtime() - lastSeekAt < 350) return
                 cur = second
@@ -1135,6 +1141,11 @@ class MainActivity : ComponentActivity() {
             val aa = a
             val bb = b
             if (direct && dur <= 0f && exo.duration != C.TIME_UNSET && exo.duration > 0) { dur = exo.duration / 1000f; refresh() }
+            if (direct && startTarget != null && playing && exo.playbackState == Player.STATE_READY) {
+                val target = startTarget!!
+                if (now() < target - 0.25f) seek(target)
+                if (SystemClock.elapsedRealtime() - startTargetAt > 3000) startTarget = null
+            }
             if (loopOn && playing && aa != null && bb != null && bb > aa && now() >= bb) {
                 seek(aa)
                 jumpAt = SystemClock.elapsedRealtime()
@@ -1166,11 +1177,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private var startTarget: Float? = null
+    private var startTargetAt = 0L
 
     /** If a song started noticeably before where it should (A, or the resume spot), nudge it there once. */
     private fun fixStart() {
         val target = startTarget ?: return
-        startTarget = null
         if (now() < target - 0.25f) seek(target)
     }
 
@@ -1183,6 +1194,7 @@ class MainActivity : ComponentActivity() {
 
     /** A jump you made yourself: landing outside the A–B section turns Loop off. */
     private fun userSeek(t: Float) {
+        startTarget = null
         val aa = a
         val bb = b
         if (loopOn && aa != null && bb != null && (t < aa - 0.05f || t > bb)) {
@@ -1459,6 +1471,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun load(id: String, t: String, a0: Float? = null, b0: Float? = null, startAt: Float? = null, autoplay: Boolean = true) {
+        if (id == videoId && a0 != null && b0 != null && startAt == null && dur > 0f) {
+            // this song is already loaded: just switch to that loop
+            showTab(0)
+            a = a0; b = b0; loopOn = true
+            seek(a0)
+            if (!playing) togglePlay()
+            expandedId = null
+            refresh(); renderFavs()
+            return
+        }
         val token = ++loadToken
         showTab(0)
         videoId = id
@@ -1480,6 +1502,7 @@ class MainActivity : ComponentActivity() {
         dur = 0f
         val at = startAt ?: a0 ?: 0f
         startTarget = if (at > 0.5f) at else null
+        startTargetAt = SystemClock.elapsedRealtime()
         cur = at
         playing = false
         MediaHub.art = null
