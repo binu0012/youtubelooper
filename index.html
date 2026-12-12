@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#06232b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Shower looper</title>
+<style>
+/* VOICE: calm, splash-proof, one-handed
+   IDEA: a waterproof shower radio, chunky rubber keys
+   PICTURE: the player and giant keys fill the screen
+   COLOUR and TYPE: deep tile teal, foam white, coral for A/B markers, system sans
+   LAYOUT: search bar, video, A to B strip, key grid, saved loops */
+:root{--bg:#06232b;--panel:#0d3440;--key:#145061;--ink:#eefbfd;--dim:#9cc7cf;--acc:#3fe0c5;--mark:#ff7d66;--warn:#ffd166}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+body{padding:env(safe-area-inset-top) max(12px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));max-width:720px;margin:auto}
+button,input{font:inherit;color:inherit}
+button{border:0;border-radius:18px;background:var(--key);min-height:64px;font-weight:700;cursor:pointer;touch-action:manipulation;box-shadow:0 4px 0 #04161b}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #04161b}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;gap:8px;padding:12px 0}
+.top input{flex:1;height:64px;border-radius:18px;border:2px solid var(--key);background:var(--panel);padding:0 16px;font-size:18px}
+.top button{width:64px;font-size:26px}
+</style>
+<form class="top" id="sform">
+  <input id="q" type="search" placeholder="Search songs or paste a YouTube link" enterkeyhint="search" autocomplete="off">
+  <button type="submit" aria-label="Search">🔍</button>
+  <button type="button" id="gear" aria-label="Settings">⚙</button>
+</form>
+
+<style>
+.sheet{background:var(--panel);border-radius:20px;padding:16px;margin-bottom:12px}
+.sheet h2{margin:0 0 8px;font-size:20px}
+.sheet p{margin:6px 0;color:var(--dim);font-size:15px}
+.sheet input{width:100%;height:56px;border-radius:14px;border:2px solid var(--key);background:var(--bg);padding:0 14px;font-size:16px;margin:8px 0}
+.sheet .row{display:flex;gap:8px}.sheet .row button{flex:1}
+.sheet a{color:var(--acc)}
+</style>
+<section class="sheet hide" id="settings">
+  <h2>Search setup</h2>
+  <p>Search needs a free YouTube Data API key. It's saved only in this browser on this phone.</p>
+  <p>Get one: <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">console.cloud.google.com</a>, enable "YouTube Data API v3", then Credentials, Create credentials, API key.</p>
+  <input id="key" type="password" placeholder="Paste API key here" autocomplete="off">
+  <div class="row"><button id="saveKey" type="button">Save key</button><button id="closeSet" type="button">Close</button></div>
+  <p id="keyMsg"></p>
+</section>
+
+<style>
+.results{display:grid;gap:10px;margin-bottom:12px}
+.res{display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:center;text-align:left;padding:8px;min-height:84px}
+.res img{width:120px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#000}
+.res b{display:block;font-size:16px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.res small{color:var(--dim);font-weight:400}
+.msg{color:var(--dim);text-align:center;padding:12px}
+</style>
+<section class="results hide" id="results"></section>
+
+<style>
+.vid{position:relative;aspect-ratio:16/9;background:#000;border-radius:20px;overflow:hidden}
+.vid>div,.vid iframe{position:absolute;inset:0;width:100%;height:100%}
+.empty{display:grid;place-items:center;color:var(--dim);text-align:center;padding:20px}
+.now{font-weight:700;margin:10px 4px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+<section class="vid"><div class="empty" id="empty">Search for a song to start</div><div id="yt"></div></section>
+<div class="now" id="now"></div>
+
+<style>
+.track{position:relative;height:56px;margin:12px 0 4px;background:var(--panel);border-radius:16px;overflow:hidden;touch-action:none}
+.track .zone{position:absolute;top:0;bottom:0;background:rgba(255,125,102,.28);border-inline:4px solid var(--mark)}
+.track .head{position:absolute;top:0;bottom:0;width:4px;background:var(--acc);margin-left:-2px}
+.times{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;font-size:18px;padding:0 4px}
+.times .ab{color:var(--mark);font-weight:700}
+</style>
+<div class="track" id="track"><div class="zone hide" id="zone"></div><div class="head" id="head"></div></div>
+<div class="times"><span id="cur">0:00.0</span><span class="ab" id="abtxt">A –, B –</span><span id="dur">0:00</span></div>
+
+<style>
+.keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.keys .big{min-height:96px;font-size:26px}
+.keys .ab{background:#5a2a24;font-size:24px;min-height:84px}
+.keys .ab.set{background:var(--mark);color:#2a0d08}
+#loop.on{background:var(--acc);color:#03241e}
+.nudge{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.nudge button{min-height:60px;font-size:16px}
+.small{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.small button{font-size:17px}
+</style>
+<section class="keys">
+  <button class="big" id="play">▶ Play</button>
+  <button class="big" id="loop">Loop off</button>
+  <button class="ab" id="setA">Set A</button>
+  <button class="ab" id="setB">Set B</button>
+</section>
+<div class="nudge">
+  <button data-n="a,-0.5">A −½s</button><button data-n="a,0.5">A +½s</button>
+  <button data-n="b,-0.5">B −½s</button><button data-n="b,0.5">B +½s</button>
+</div>
+<div class="small">
+  <button id="toA">⏮ To A</button>
+  <button id="save">★ Save</button>
+  <button id="lock">🔒 Lock</button>
+</div>
+
+<style>
+.saved{margin-top:22px}
+.saved h2{font-size:20px;margin:0 0 10px}
+.sl{display:grid;grid-template-columns:1fr 64px;gap:8px;margin-bottom:10px}
+.sl button:first-child{text-align:left;padding:10px 14px}
+.sl small{display:block;color:var(--dim);font-weight:400;font-variant-numeric:tabular-nums}
+.sl .del{background:#3a1f1c;font-size:22px}
+</style>
+<section class="saved"><h2>Saved loops</h2><div id="savedList"><p class="msg">Set A and B, then tap Save.</p></div></section>
+
+<style>
+.lockcv{position:fixed;inset:0;background:rgba(3,20,25,.55);z-index:9;display:grid;place-items:end center;padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+.lockcv button{width:min(86vw,420px);min-height:110px;font-size:22px;background:var(--panel);position:relative;overflow:hidden}
+.lockcv .fill{position:absolute;inset:0;background:var(--acc);opacity:.35;transform:scaleX(0);transform-origin:left;transition:transform 1.2s linear}
+.lockcv button.hold .fill{transform:scaleX(1)}
+.lockcv button span{position:relative}
+.toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:999px;font-weight:700;z-index:10}
+</style>
+<div class="lockcv hide" id="lockcv"><button id="unlock"><i class="fill"></i><span>Hold to unlock</span></button></div>
+<div class="toast hide" id="toast"></div>
+
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dec=s=>{const t=document.createElement('textarea');t.innerHTML=s;return t.value};
+const fmt=(t,d)=>{if(!(t>=0))return'–';const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+(d?s.toFixed(1):Math.floor(s))};
+let player=null,ready=false,vid=null,title='',A=null,B=null,loopOn=false,pending=null;
+let saved=store.get('sl_saved',[]);
+const toast=t=>{const e=$('toast');e.textContent=t;e.classList.remove('hide');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.add('hide'),1600)};
+
+window.onYouTubeIframeAPIReady=()=>{
+  player=new YT.Player('yt',{width:'100%',height:'100%',playerVars:{playsinline:1,rel:0,modestbranding:1},
+    events:{onReady(){ready=true;if(pending){load(...pending);pending=null}},onStateChange:syncPlay,
+      onError(e){toast('This video can\'t play here (code '+e.data+')')}}});
+};
+function load(id,t,a,b){
+  if(!ready){pending=[id,t,a,b];return}
+  vid=id;title=t||'';A=a??null;B=b??null;
+  $('empty').classList.add('hide');$('now').textContent=title;
+  player.loadVideoById({videoId:id,startSeconds:A||0});
+  loopOn=A!=null&&B!=null;syncAB();wake();
+}
+function syncPlay(){const s=player&&player.getPlayerState?player.getPlayerState():-1;$('play').textContent=s===1?'⏸ Pause':'▶ Play'}
+function syncAB(){
+  $('setA').classList.toggle('set',A!=null);$('setB').classList.toggle('set',B!=null);
+  $('setA').textContent=A!=null?'A '+fmt(A,1):'Set A';$('setB').textContent=B!=null?'B '+fmt(B,1):'Set B';
+  $('abtxt').textContent='A '+fmt(A,1)+', B '+fmt(B,1);
+  $('loop').classList.toggle('on',loopOn);$('loop').textContent=loopOn?'🔁 Loop on':'Loop off';
+  const d=ready&&player.getDuration?player.getDuration():0,z=$('zone');
+  if(d&&A!=null&&B!=null&&B>A){z.classList.remove('hide');z.style.left=(A/d*100)+'%';z.style.width=((B-A)/d*100)+'%'}else z.classList.add('hide');
+}
+setInterval(()=>{
+  if(!ready||!vid||!player.getCurrentTime)return;
+  const t=player.getCurrentTime(),d=player.getDuration()||0;
+  if(loopOn&&A!=null&&B!=null&&B>A&&(t>=B||t<A-1))player.seekTo(A,true);
+  $('cur').textContent=fmt(t,1);$('dur').textContent=fmt(d);
+  $('head').style.left=d?(t/d*100)+'%':'0';
+  if(d&&$('zone').classList.contains('hide')&&A!=null&&B!=null)syncAB();
+},80);
+
+const now=()=>ready&&vid?player.getCurrentTime():null;
+$('play').onclick=()=>{if(!ready||!vid)return toast('Pick a song first');player.getPlayerState()===1?player.pauseVideo():player.playVideo();wake()};
+$('setA').onclick=()=>{const t=now();if(t==null)return;A=t;if(B!=null&&B<=A)B=null;syncAB()};
+$('setB').onclick=()=>{const t=now();if(t==null)return;if(A==null||t<=A)return toast('Set A first, then B after it');B=t;loopOn=true;player.seekTo(A,true);syncAB()};
+$('loop').onclick=()=>{if(A==null||B==null)return toast('Set A and B first');loopOn=!loopOn;syncAB()};
+$('toA').onclick=()=>{if(ready&&vid)player.seekTo(A??0,true)};
+document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{
+  const[w,n]=b.dataset.n.split(',');const d=+n;
+  if(w==='a'&&A!=null){A=Math.max(0,A+d);if(B!=null&&A>=B)A=B-0.5;player.seekTo(A,true)}
+  else if(w==='b'&&B!=null){B=Math.max((A??0)+0.5,B+d);player.seekTo(Math.max(A??0,B-2),true)}
+  else return toast('Set that marker first');syncAB()});
+
+// tap the bar to jump
+$('track').addEventListener('pointerdown',e=>{if(!ready||!vid)return;const r=e.currentTarget.getBoundingClientRect();player.seekTo((e.clientX-r.left)/r.width*player.getDuration(),true)});
+
+// saved loops
+function renderSaved(){
+  $('savedList').innerHTML=saved.length?saved.map((s,i)=>`<div class="sl"><button data-p="${i}">${esc(s.title||s.id)}<small>${fmt(s.a,1)} to ${fmt(s.b,1)}</small></button><button class="del" data-d="${i}" aria-label="Delete">✕</button></div>`).join(''):'<p class="msg">Set A and B, then tap Save.</p>';
+}
+$('savedList').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.p!=null){const s=saved[+b.dataset.p];load(s.id,s.title,s.a,s.b);scrollTo({top:0,behavior:'smooth'})}
+  if(b.dataset.d!=null){const[x]=saved.splice(+b.dataset.d,1);store.set('sl_saved',saved);renderSaved();toast('Deleted '+fmt(x.a,1)+' to '+fmt(x.b,1))}};
+$('save').onclick=()=>{if(!vid||A==null||B==null)return toast('Set A and B first');saved.unshift({id:vid,title,a:+A.toFixed(2),b:+B.toFixed(2)});store.set('sl_saved',saved);renderSaved();toast('Loop saved')};
+renderSaved();
+
+// search
+const idFrom=s=>{const m=s.match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|music\.youtube\.com\/watch\?v=)([\w-]{11})/);return m?m[1]:(/^[\w-]{11}$/.test(s.trim())?s.trim():null)};
+$('sform').onsubmit=async e=>{
+  e.preventDefault();const q=$('q').value.trim();if(!q)return;$('q').blur();
+  const id=idFrom(q);if(id){$('results').classList.add('hide');return load(id,'')}
+  const key=store.get('sl_key','');const R=$('results');R.classList.remove('hide');
+  if(!key){R.innerHTML='<p class="msg">Add your API key in ⚙ settings to search. Pasting a YouTube link works without one.</p>';return}
+  R.innerHTML='<p class="msg">Searching…</p>';
+  try{
+    const u='https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=15&q='+encodeURIComponent(q)+'&key='+encodeURIComponent(key);
+    const r=await fetch(u);const j=await r.json();
+    if(j.error)throw new Error(j.error.message);
+    const items=(j.items||[]).filter(x=>x.id&&x.id.videoId);
+    R.innerHTML=items.length?items.map(x=>`<button class="res" data-v="${esc(x.id.videoId)}" data-t="${esc(x.snippet.title)}"><img alt="" loading="lazy" src="${esc(x.snippet.thumbnails?.medium?.url||'')}"><span><b>${esc(dec(x.snippet.title))}</b><small>${esc(x.snippet.channelTitle)}</small></span></button>`).join(''):'<p class="msg">No results.</p>';
+  }catch(err){R.innerHTML='<p class="msg">Search failed: '+esc(err.message)+'</p>'}
+};
+$('results').onclick=e=>{const b=e.target.closest('.res');if(!b)return;
+  const t=document.createElement('textarea');t.innerHTML=b.dataset.t;load(b.dataset.v,t.value);$('results').classList.add('hide')};
+
+// settings
+$('gear').onclick=()=>{$('settings').classList.toggle('hide');$('key').value=store.get('sl_key','')};
+$('closeSet').onclick=()=>$('settings').classList.add('hide');
+$('saveKey').onclick=()=>{store.set('sl_key',$('key').value.trim());$('keyMsg').textContent='Saved on this phone.';setTimeout(()=>$('settings').classList.add('hide'),700)};
+
+// keep screen awake (playback stops when the screen turns off)
+let wl=null;async function wake(){try{if('wakeLock'in navigator&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&vid)wake()});
+
+// splash lock: hold to unlock
+$('lock').onclick=()=>{$('lockcv').classList.remove('hide');wake()};
+const ub=$('unlock');let ht;
+ub.addEventListener('pointerdown',()=>{ub.classList.add('hold');ht=setTimeout(()=>{$('lockcv').classList.add('hide');ub.classList.remove('hold')},1200)});
+['pointerup','pointerleave','pointercancel'].forEach(ev=>ub.addEventListener(ev,()=>{clearTimeout(ht);ub.classList.remove('hold')}));
+}
+</script>
+</body>
+</html>
