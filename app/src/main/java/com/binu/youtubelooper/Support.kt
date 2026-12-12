@@ -286,7 +286,7 @@ class LoopGlowView(context: Context) : View(context) {
     private var level = 0f
     private val rect = RectF()
     private val m = android.graphics.Matrix()
-    private val strokes = listOf(16f to 0.10f, 10f to 0.18f, 6f to 0.32f, 2.5f to 1f).map { (w, a) ->
+    private val strokes = listOf(22f to 0.10f, 15f to 0.18f, 9f to 0.32f, 4f to 1f).map { (w, a) ->
         Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = w * d; alpha = (a * 255).toInt() } to a
     }
     private var shader: android.graphics.SweepGradient? = null
@@ -306,9 +306,10 @@ class LoopGlowView(context: Context) : View(context) {
     override fun onDraw(c: Canvas) {
         level += ((if (active) 1f else 0f) - level) * 0.04f   // slow, soft fade in/out
         if (level < 0.01f) { level = 0f; return }
-        angle = (angle + 0.55f) % 360f                         // one lap about every 11 seconds
+        // steady speed based on the clock (not frames), counter-clockwise, one lap every ~2.7 s
         val t = android.os.SystemClock.uptimeMillis() / 1000f
-        val breathe = 0.82f + 0.18f * kotlin.math.sin(t * 0.9f) // gentle breathing
+        angle = -((t * 132f) % 360f)
+        val breathe = 1f
         m.setRotate(angle, width / 2f, height / 2f)
         shader?.setLocalMatrix(m)
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
