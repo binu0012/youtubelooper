@@ -1082,7 +1082,14 @@ class MainActivity : ComponentActivity() {
     // ---------- player ----------
 
     private fun setupPlayer() {
+        // Keep the last few minutes of audio after it plays ("back buffer"). Some songs can't be
+        // jumped into mid-file, so jumping back to A used to restart from 0:00; now A is still in memory.
+        val loadControl = com.google.android.exoplayer2.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(30_000, 120_000, 1_500, 3_000)
+            .setBackBuffer(240_000, true)
+            .build()
         exo = ExoPlayer.Builder(this)
+            .setLoadControl(loadControl)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
