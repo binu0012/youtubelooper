@@ -2166,7 +2166,10 @@ class MainActivity : ComponentActivity() {
                 else setMeasuredDimension(View.MeasureSpec.getSize(w), 0)
             }
         }.apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-        card.addView(img, FrameLayout.LayoutParams(160.dp, -1, Gravity.START))
+        // the cover sits in its own box so the zoom stays inside it (no strip past the fade)
+        val imgBox = FrameLayout(this).apply { clipChildren = true; clipToPadding = true }
+        imgBox.addView(img, FrameLayout.LayoutParams(-1, -1))
+        card.addView(imgBox, FrameLayout.LayoutParams(160.dp, -1, Gravity.START))
         thumbInto(thumbId, img)
         if (active) {
             // playing: the cover slowly breathes in and out
