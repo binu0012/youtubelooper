@@ -1696,11 +1696,20 @@ class MainActivity : ComponentActivity() {
             }, top = if (i == 0) 0 else 14)
 
             if (expanded) loops.forEachIndexed { j, l ->
-                val play = key("🔁  ${loopLabel(l)}", Colors.MARK_DARK, 60, 18f) {
-                    load(l.id, l.title.ifBlank { f.title }, l.a, l.b)
-                }.apply {
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    setPadding(16.dp, 0, 16.dp, 0)
+                // a real card (not a button) so long chapter names wrap with even padding
+                val play = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = 60.dp
+                    setPadding(16.dp, 12.dp, 16.dp, 12.dp)
+                    background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), bgShape(Colors.MARK_DARK), null)
+                    isClickable = true
+                    setOnClickListener { load(l.id, l.title.ifBlank { f.title }, l.a, l.b) }
+                    addView(label("🔁  ${loopLabel(l)}", 18f, bold = true).apply {
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                        includeFontPadding = false
+                    })
                 }
                 val x = key("✕", Colors.DANGER, 60, 20f) {
                     saved.remove(l)
@@ -1711,8 +1720,8 @@ class MainActivity : ComponentActivity() {
                 favList.add(LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     setPadding(28.dp, 0, 0, 0)
-                    addView(play, LinearLayout.LayoutParams(0, 60.dp, 1f))
-                    addView(x, LinearLayout.LayoutParams(64.dp, 60.dp).apply { marginStart = 8.dp })
+                    addView(play, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(x, LinearLayout.LayoutParams(64.dp, -1).apply { marginStart = 8.dp })
                 }, top = 8)
             }
         }
@@ -1767,6 +1776,9 @@ class MainActivity : ComponentActivity() {
             }.apply {
                 setPadding(18.dp, 0, 18.dp, 0)
                 if (active) setTextColor(Colors.ACC_INK)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                maxWidth = 280.dp
             }
             // hold a loop to delete it
             chip.setOnLongClickListener {
