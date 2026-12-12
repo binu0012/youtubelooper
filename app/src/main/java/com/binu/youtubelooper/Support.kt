@@ -280,7 +280,11 @@ class LoopBar(context: Context) : View(context) {
 class LoopGlowView(context: Context) : View(context) {
     var active = false
         set(v) {
-            if (v && !field) { introStart = android.os.SystemClock.uptimeMillis(); lastFrame = introStart }
+            if (v && !field) {
+                introStart = android.os.SystemClock.uptimeMillis()
+                lastFrame = introStart
+                embers.clear()
+            }
             if (field != v) { field = v; invalidate() }
         }
     private val d = resources.displayMetrics.density
@@ -289,14 +293,26 @@ class LoopGlowView(context: Context) : View(context) {
     private var level = 0f
     private var introStart = 0L
     private var lastFrame = 0L
-    private val introSecs = 1.9f
+    private val flySecs = 1.8f      // the dragon's one lap
+    private val fadeSecs = 0.6f     // dragon fades as the steady glow takes over
     private val rect = RectF()
     private val m = android.graphics.Matrix()
     private val strokes = listOf(22f to 0.10f, 15f to 0.18f, 9f to 0.32f, 4f to 1f).map { (w, a) ->
-        Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = w * d } to (w to a)
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = w * d } to a
     }
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private var shader: android.graphics.SweepGradient? = null
+
+    // dragon
+    private val path = android.graphics.Path()
+    private var pm: android.graphics.PathMeasure? = null
+    private var perim = 0f
+    private val pos = FloatArray(2)
+    private val tan = FloatArray(2)
+    private val fire = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val headPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private class Ember(var x: Float, var y: Float, val vx: Float, val vy: Float, var life: Float, val size: Float)
+    private val embers = ArrayList<Ember>()
+    private val rnd = java.util.Random()
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         val gold = Colors.MARK
@@ -308,77 +324,125 @@ class LoopGlowView(context: Context) : View(context) {
             floatArrayOf(0f, 0.12f, 0.2f, 0.28f, 0.42f, 0.5f, 0.62f, 0.7f, 0.78f, 0.92f)
         )
         strokes.forEach { it.first.shader = shader }
-        ring.shader = shader
+        // flight path just inside the edge, counter-clockwise
+        val inset = 9 * d
+        path.reset()
+        path.addRoundRect(RectF(inset, inset, w - inset, h - inset), radius, radius, android.graphics.Path.Direction.CCW)
+        pm = android.graphics.PathMeasure(path, true).also { perim = it.length }
+    }
+
+    /** colour along the flame: white-hot head -> yellow -> orange -> deep red tail */
+    private fun flameColor(u: Float, alpha: Float): Int {
+        val stops = intArrayOf(0xFFFFF8E0.toInt(), 0xFFFFD34D.toInt(), 0xFFFF8A00.toInt(), 0xFFFF3D00.toInt(), 0xFF8B0000.toInt())
+        val f = (u.coerceIn(0f, 1f) * (stops.size - 1))
+        val i = f.toInt().coerceAtMost(stops.size - 2)
+        val c = android.animation.ArgbEvaluator().evaluate(f - i, stops[i], stops[i + 1]) as Int
+        return (c and 0x00FFFFFF) or ((alpha.coerceIn(0f, 1f) * 255).toInt() shl 24)
+    }
+
+    private fun drawDragon(c: Canvas, headDist: Float, t: Float, fade: Float, dt: Float) {
+        val pmm = pm ?: return
+        if (perim <= 0f || fade <= 0f) return
+        val tailLen = minOf(headDist, perim * 0.42f).coerceAtLeast(1f)
+        val steps = 70
+        // body: from tail to head so the head draws on top
+        for (j in steps downTo 0) {
+            val u = j / steps.toFloat()                    // 0 = head, 1 = tail tip
+            var dist = headDist - u * tailLen
+            if (dist < 0f) continue
+            dist %= perim
+            pmm.getPosTan(dist, pos, tan)
+            val nx = -tan[1]
+            val ny = tan[0]
+            // serpent body: a travelling wave, strongest mid-body
+            val wave = kotlin.math.sin(u * 16f - t * 20f) * 7f * d * (u * (1f - u) * 3.2f)
+            val flick = 1f + 0.18f * kotlin.math.sin(t * 47f + j * 1.7f)
+            val cx = pos[0] + nx * wave
+            val cy = pos[1] + ny * wave
+            val r = (10f * Math.pow((1f - u).toDouble(), 0.75).toFloat() + 1.2f) * d * flick
+            val a = Math.pow((1f - u).toDouble(), 1.2).toFloat() * fade
+            fire.color = flameColor(u, a * 0.28f)
+            c.drawCircle(cx, cy, r * 1.9f, fire)           // heat haze
+            fire.color = flameColor(u, a)
+            c.drawCircle(cx, cy, r, fire)                  // flame core
+        }
+        // wings: two flapping flame plumes just behind the head
+        val wingDist = ((headDist - tailLen * 0.14f).coerceAtLeast(0f)) % perim
+        pmm.getPosTan(wingDist, pos, tan)
+        val flap = 0.55f + 0.45f * kotlin.math.abs(kotlin.math.sin(t * 13f))
+        for (side in intArrayOf(-1, 1)) {
+            val nx = -tan[1] * side
+            val ny = tan[0] * side
+            for (k in 1..6) {
+                val q = k / 6f
+                val len = 22f * d * flap * q
+                val bx = pos[0] + nx * len - tan[0] * 8f * d * q
+                val by = pos[1] + ny * len - tan[1] * 8f * d * q
+                fire.color = flameColor(0.25f + q * 0.6f, (1f - q * 0.7f) * 0.8f * fade)
+                c.drawCircle(bx, by, (6f - q * 3.5f) * d, fire)
+            }
+        }
+        // head: white-hot fireball with a halo
+        pmm.getPosTan(headDist % perim, pos, tan)
+        headPaint.shader = android.graphics.RadialGradient(
+            pos[0], pos[1], 24 * d,
+            intArrayOf(flameColor(0f, fade), flameColor(0.3f, 0.75f * fade), flameColor(0.6f, 0f)),
+            floatArrayOf(0f, 0.4f, 1f), android.graphics.Shader.TileMode.CLAMP
+        )
+        c.drawCircle(pos[0], pos[1], 24 * d, headPaint)
+        // embers thrown off the head
+        if (fade > 0.3f) repeat(3) {
+            val sp = (20f + rnd.nextFloat() * 50f) * d
+            val side = (rnd.nextFloat() - 0.5f) * 2f
+            embers.add(Ember(pos[0], pos[1],
+                -tan[0] * sp + -tan[1] * side * 45f * d,
+                -tan[1] * sp + tan[0] * side * 45f * d,
+                0.5f + rnd.nextFloat() * 0.5f, (1.2f + rnd.nextFloat() * 2f) * d))
+        }
+    }
+
+    private fun drawEmbers(c: Canvas, dt: Float) {
+        val it = embers.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            e.life -= dt
+            if (e.life <= 0f) { it.remove(); continue }
+            e.x += e.vx * dt
+            e.y += e.vy * dt
+            fire.color = flameColor(1f - e.life, e.life)
+            c.drawCircle(e.x, e.y, e.size, fire)
+        }
     }
 
     override fun onDraw(c: Canvas) {
         val now = android.os.SystemClock.uptimeMillis()
         val dt = ((now - lastFrame) / 1000f).coerceIn(0f, 0.05f)
         lastFrame = now
-        val introT = (now - introStart) / 1000f
-        val e = (introT / introSecs).coerceIn(0f, 1f)
-        val ease = 1f - (1f - e) * (1f - e) * (1f - e)          // fast start, smooth settle
-        val boost = if (active) 1f - ease else 0f                 // 1 at the start of a loop -> 0
-        level += ((if (active) 1f else 0f) - level) * (if (boost > 0f) 0.3f else 0.04f)
-        if (level < 0.01f) { level = 0f; return }
+        val t = (now - introStart) / 1000f
+        val flying = active && t < flySecs + fadeSecs
+        level += ((if (active) 1f else 0f) - level) * (if (flying) 0.3f else 0.04f)
+        if (level < 0.01f && embers.isEmpty()) { level = 0f; return }
 
-        // counter-clockwise; whips around at first, then settles to a steady lap (~2.7 s)
-        angle -= 132f * (1f + 6f * boost * boost) * dt
-        angle %= 360f
+        // the steady glow (counter-clockwise, ~2.7 s a lap) eases in as the dragon finishes
+        val settle = if (!active) 1f else ((t - flySecs * 0.75f) / fadeSecs).coerceIn(0f, 1f)
+        angle = (angle - 132f * dt) % 360f
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
         m.setRotate(angle, width / 2f, height / 2f)
         shader?.setLocalMatrix(m)
-        strokes.forEach { (p, wa) ->
-            p.strokeWidth = wa.first * d * (1f + 1.6f * boost)
-            p.alpha = (wa.second * level * (1f + 0.8f * boost) * 255).toInt().coerceAtMost(255)
+        strokes.forEach { (p, a) ->
+            p.alpha = (a * level * settle * 255).toInt()
             c.drawRoundRect(rect, radius, radius, p)
         }
 
-        // the intro spiral: golden rings swirl in from the edge toward the middle and fade
-        if (boost > 0f) {
-            val maxInset = minOf(width, height) * 0.46f
-            for (i in 0 until 4) {
-                val p = (ease * 1.5f - i * 0.18f).coerceIn(0f, 1f)
-                if (p <= 0f || p >= 1f) continue
-                val inset = p * maxInset
-                rect.set(inset, inset, width - inset, height - inset)
-                m.setRotate(angle * (if (i % 2 == 0) 1.8f else -1.4f) + i * 70f, width / 2f, height / 2f)
-                shader?.setLocalMatrix(m)
-                ring.strokeWidth = (7f * (1f - p) + 2f) * d
-                ring.alpha = ((1f - p) * 0.9f * level * 255).toInt()
-                val r = (radius * (1f - p * 0.5f)).coerceAtLeast(6 * d)
-                c.drawRoundRect(rect, r, r, ring)
-            }
+        // the dragon: one fast lap with a fiery tail, then it fades into the glow
+        if (flying) {
+            val e = (t / flySecs).coerceIn(0f, 1f)
+            val ease = if (e < 0.5f) 4f * e * e * e else 1f - Math.pow((-2f * e + 2f).toDouble(), 3.0).toFloat() / 2f
+            val fade = if (t < flySecs) 1f else (1f - (t - flySecs) / fadeSecs).coerceIn(0f, 1f)
+            drawDragon(c, ease * perim, t, fade, dt)
         }
+        drawEmbers(c, dt)
         postInvalidateOnAnimation()
-    }
-}
-
-/** Little bouncing bars that show a song is playing; they settle when paused. */
-class EqualizerView(context: Context, private val isPlaying: () -> Boolean) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Colors.INK }
-    private val r = RectF()
-    private val speeds = floatArrayOf(7.1f, 9.3f, 5.7f, 8.2f)
-    private val phases = floatArrayOf(0f, 1.7f, 3.1f, 4.4f)
-    private var level = 0f // 0 = paused, 1 = playing (eases between)
-
-    override fun onDraw(c: Canvas) {
-        val playingNow = isPlaying()
-        level += ((if (playingNow) 1f else 0f) - level) * 0.15f
-        val n = speeds.size
-        val gap = width * 0.12f
-        val bw = (width - gap * (n - 1)) / n
-        val t = android.os.SystemClock.uptimeMillis() / 1000f
-        for (i in 0 until n) {
-            val wave = (kotlin.math.sin(t * speeds[i] + phases[i]) + 1f) / 2f
-            val frac = 0.22f + level * (0.78f * wave)
-            val h = height * frac
-            val x = i * (bw + gap)
-            r.set(x, height - h, x + bw, height.toFloat())
-            c.drawRoundRect(r, bw / 2, bw / 2, paint)
-        }
-        if (isAttachedToWindow && (playingNow || level > 0.02f)) postInvalidateDelayed(33)
-        else if (isAttachedToWindow) postInvalidateDelayed(300) // check again for play
     }
 }
 
