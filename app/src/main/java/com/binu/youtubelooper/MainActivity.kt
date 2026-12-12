@@ -672,7 +672,12 @@ class MainActivity : ComponentActivity() {
 
     /** Home screen lists: what you played recently, then your saved songs. */
     private fun addLibrary() {
-        if (!arrangedPlayer && recent.isEmpty() && favs.isEmpty()) col.add(homeHint, top = 40)
+        val rc = resumeCard
+        if (!arrangedPlayer && rc != null) {
+            (rc.parent as? ViewGroup)?.removeView(rc)
+            col.add(rc, top = 16)
+        }
+        if (!arrangedPlayer && recent.isEmpty() && favs.isEmpty() && rc == null) col.add(homeHint, top = 40)
         if (recent.isNotEmpty()) col.add(recentSection, top = if (arrangedPlayer) 26 else 20)
         col.add(favSection, top = 26)
     }
@@ -933,17 +938,65 @@ class MainActivity : ComponentActivity() {
             .putFloat("a", a ?: -1f)
             .putFloat("b", b ?: -1f)
             .putBoolean("loop", loopOn)
+            .putFloat("dur", dur)
             .apply()
     }
 
+    private var resumeCard: View? = null
+
+    /** Home screen card: "Continue where you left off" with a big Resume button. */
     private fun restoreState() {
         val st = getSharedPreferences("state", MODE_PRIVATE)
         val id = st.getString("id", null) ?: return
+        val t = st.getString("title", "") ?: ""
+        val pos = st.getFloat("pos", 0f)
+        val total = st.getFloat("dur", 0f)
         val aa = st.getFloat("a", -1f).takeIf { it >= 0f }
         val bb = st.getFloat("b", -1f).takeIf { it >= 0f }
-        load(id, st.getString("title", "") ?: "", aa, bb, startAt = st.getFloat("pos", 0f), autoplay = false)
-        loopOn = st.getBoolean("loop", false) && aa != null && bb != null
-        refresh()
+        val loop = st.getBoolean("loop", false) && aa != null && bb != null
+
+        val thumb = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = bgShape(0xFF000000.toInt(), 12)
+            clipToOutline = true
+        }
+        val off = offline.get(id)
+        if (off?.thumb != null) BitmapFactory.decodeFile(off.thumb.path)?.let { thumb.setImageBitmap(it) }
+        else loadThumb("https://i.ytimg.com/vi/$id/hqdefault.jpg", thumb)
+
+        val details = buildList {
+            add(if (total > 0f) "Paused at ${fmt(pos, false)} of ${fmt(total, false)}" else "Paused at ${fmt(pos, false)}")
+            if (aa != null && bb != null) add("Loop ${fmt(aa, true)} – ${fmt(bb, true)}${if (loop) " (on)" else ""}")
+            if (off != null) add("✓ Offline")
+        }.joinToString("\n")
+
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label("Continue where you left off", 14f, Colors.DIM))
+            addView(label(t.ifBlank { "Your last song" }, 18f, bold = true).apply {
+                maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 2.dp })
+            addView(label(details, 15f, Colors.DIM), LinearLayout.LayoutParams(-1, -2).apply { topMargin = 4.dp })
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(thumb, LinearLayout.LayoutParams(104.dp, 104.dp))
+            addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 14.dp })
+        }
+        val resume = key("▶  Resume", Colors.ACC, 72, 22f) {
+            load(id, t, aa, bb, startAt = pos, autoplay = true)
+            loopOn = loop
+            refresh()
+        }.apply { setTextColor(Colors.ACC_INK) }
+        resumeCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = bgShape(Colors.PANEL, 20)
+            setPadding(14.dp, 14.dp, 14.dp, 14.dp)
+            addView(top)
+            addView(resume, LinearLayout.LayoutParams(-1, 72.dp).apply { topMargin = 14.dp })
+        }
+        arrange(landscape)
     }
 
     // ---------- offline songs ----------
