@@ -654,6 +654,7 @@ class MainActivity : ComponentActivity() {
         loopBtn = iconKey(R.drawable.ic_loop_off, iconDp = 44) { toggleLoop() }
         toABig = iconKey(R.drawable.ic_to_a, iconDp = 40, text = "A") { backToA() }.apply {
             txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+            txt.typeface = Typeface.DEFAULT_BOLD
             // hold: back to the very beginning of the song
             setOnLongClickListener {
                 if (!ready()) return@setOnLongClickListener true
@@ -941,6 +942,7 @@ class MainActivity : ComponentActivity() {
         coverZones.visibility = if (land) View.GONE else View.VISIBLE
         listOf(r4, r5).forEach { r -> for (k in 0 until r.childCount) (r.getChildAt(k) as? IconKey)?.compact(land) }
         for (k in 0 until r3.childCount) (r3.getChildAt(k) as? Button)?.apply {
+            typeface = Typeface.DEFAULT_BOLD   // A/B nudges: all sans-serif
             maxLines = 1
             setPadding(2.dp, 0, 2.dp, 0)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (land) 15f else 16f)
@@ -1678,6 +1680,7 @@ class MainActivity : ComponentActivity() {
         val sp = android.text.SpannableString(if (landscape) "$letter  $sub" else "$letter\n$sub")
         sp.setSpan(android.text.style.RelativeSizeSpan(if (landscape) 1.3f else 1.5f), 0, letter.length, 0)
         sp.setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, letter.length, 0)
+        sp.setSpan(SansSpan(), 0, letter.length, 0)   // the A / B letter in sans-serif
         val from = if (landscape) letter.length + 2 else letter.length + 1
         if (landscape) sp.setSpan(CenteredSmallSpan(0.75f, 1.3f), from, sp.length, 0)
         else sp.setSpan(android.text.style.RelativeSizeSpan(0.6f), from, sp.length, 0)
