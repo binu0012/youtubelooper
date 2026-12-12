@@ -150,6 +150,7 @@ class MainActivity : ComponentActivity() {
         renderRecent()
         refresh()
         ui.post(ticker)
+        checkForUpdate()
         handleShare(intent)
     }
 
@@ -264,6 +265,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var recentList: LinearLayout
     private lateinit var recentSection: LinearLayout
     private lateinit var homeHint: TextView
+    private lateinit var updateBtn: Button
+    private var updating = false
 
     private fun keyRow(gap: Int, vararg views: View) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -368,6 +371,10 @@ class MainActivity : ComponentActivity() {
 
         favList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         favSection = section("My songs", favList)
+        updateBtn = key("⬆  Update available · tap to install", Colors.ACC, 56, 17f) { startUpdate() }.apply {
+            setTextColor(Colors.ACC_INK)
+            visibility = View.GONE
+        }
         recentList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         recentSection = section("Recently played", recentList)
         homeHint = label("Search or tap 🎤 to find a song.\nSongs you play show up here.", 18f, Colors.DIM).apply {
@@ -566,7 +573,7 @@ class MainActivity : ComponentActivity() {
 
     private fun arrange(land: Boolean) {
         landscape = land
-        detach(searchBar, playerBox, titleRow, bar, times, loopStrip, r1, r2, r3, r4, r5, favSection, recentSection, homeHint)
+        detach(searchBar, playerBox, titleRow, bar, times, loopStrip, r1, r2, r3, r4, r5, favSection, recentSection, homeHint, updateBtn)
         arrangedPlayer = videoId != null
         col.removeAllViews()
         landMain = null
@@ -580,7 +587,8 @@ class MainActivity : ComponentActivity() {
         if (!land) {
             col.setPadding(12.dp, 12.dp, 12.dp, 32.dp)
             val w = resources.displayMetrics.widthPixels - 24.dp
-            col.add(searchBar, height = 64.dp)
+            col.add(updateBtn, height = 56.dp)
+            col.add(searchBar, top = if (updateBtn.visibility == View.VISIBLE) 10 else 0, height = 64.dp)
             if (arrangedPlayer) {
                 col.add(playerBox, top = 12, height = (w * 9 / 16).coerceAtMost(420.dp))
                 col.add(titleRow, top = 8, height = 56.dp)
@@ -596,7 +604,8 @@ class MainActivity : ComponentActivity() {
         } else {
             col.setPadding(16.dp, 10.dp, 16.dp, 10.dp)
             if (!arrangedPlayer) {
-                col.add(searchBar, height = 56.dp)
+                col.add(updateBtn, height = 56.dp)
+                col.add(searchBar, top = if (updateBtn.visibility == View.VISIBLE) 10 else 0, height = 56.dp)
                 addLibrary()
                 scroll.scrollTo(0, 0)
                 return
@@ -634,6 +643,7 @@ class MainActivity : ComponentActivity() {
             val h = (if (root.height > 0) root.height else resources.displayMetrics.heightPixels) - 20.dp
             col.add(main, height = h)
             landMain = main
+            col.add(updateBtn, top = 16, height = 56.dp)
             addLibrary()
         }
         scroll.scrollTo(0, 0)
@@ -799,6 +809,42 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Jump back or forward by a few seconds. */
+    private fun checkForUpdate() {
+        io.execute {
+            val build = Updater.newerBuild(this) ?: return@execute
+            ui.post {
+                updateBtn.text = "⬆  Update available (build $build) · tap to install"
+                updateBtn.visibility = View.VISIBLE
+                arrange(landscape)
+            }
+        }
+    }
+
+    private fun startUpdate() {
+        if (updating) return
+        if (!packageManager.canRequestPackageInstalls()) {
+            toast("Allow YouTube Looper to install updates, then come back and tap Update again")
+            startActivity(
+                Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName"))
+            )
+            return
+        }
+        updating = true
+        updateBtn.text = "Downloading update…"
+        io.execute {
+            try {
+                Updater.install(this)
+                ui.post { updateBtn.text = "Installing… the app will restart" }
+            } catch (e: Exception) {
+                ui.post {
+                    updating = false
+                    updateBtn.text = "⬆  Update failed · tap to try again"
+                    toast("Update failed: ${e.message}")
+                }
+            }
+        }
+    }
+
     private fun skip(by: Float) {
         if (!ready()) return
         val max = if (dur > 0f) dur - 0.5f else Float.MAX_VALUE
