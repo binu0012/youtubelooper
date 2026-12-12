@@ -1808,7 +1808,7 @@ class MainActivity : ComponentActivity() {
         recentSection.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
     }
 
-    /** Small floating red ✕ button above a view. */
+    /** Small floating red trash button above a view. */
     private fun showDeletePopup(anchor: View, onDelete: () -> Unit) {
         val size = 64.dp
         lateinit var pw: android.widget.PopupWindow
@@ -1821,7 +1821,7 @@ class MainActivity : ComponentActivity() {
             elevation = 8.dp.toFloat()
             isClickable = true
             setOnClickListener { pw.dismiss(); onDelete() }
-            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_close) },
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_trash) },
                 FrameLayout.LayoutParams(34.dp, 34.dp, Gravity.CENTER))
         }
         val box = FrameLayout(this).apply {
@@ -1881,7 +1881,7 @@ class MainActivity : ComponentActivity() {
                 maxWidth = 280.dp
                 leadIcon(R.drawable.ic_loop_on, if (active) Colors.ACC_INK else Colors.INK, 20)
             }
-            // hold a loop: a red ✕ pops up above it; tap the ✕ to delete
+            // hold a loop: a red trash button pops up above it; tap it to delete
             chip.setOnLongClickListener {
                 chip.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 showDeletePopup(chip) {
