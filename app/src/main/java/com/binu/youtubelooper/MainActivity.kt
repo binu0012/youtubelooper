@@ -1770,7 +1770,7 @@ class MainActivity : ComponentActivity() {
             }
             // hold a loop to delete it
             chip.setOnLongClickListener {
-                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                chip.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 dialog()
                     .setTitle("Delete this loop?")
                     .setMessage("🔁 ${loopLabel(l)}")
