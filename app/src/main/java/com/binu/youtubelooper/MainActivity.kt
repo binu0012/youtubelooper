@@ -10,7 +10,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.Editable
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -76,11 +78,15 @@ class MainActivity : ComponentActivity() {
     private var serviceOn = false
     private var musicMode = true
     private var searchToken = 0
+    private var suggestToken = 0
+    private var history = mutableListOf<String>()
+    private var ignoreText = false
 
     // views
     private lateinit var query: EditText
     private lateinit var modeBtn: Button
     private lateinit var results: LinearLayout
+    private lateinit var suggest: LinearLayout
     private lateinit var empty: TextView
     private lateinit var art: ImageView
     private lateinit var nowText: TextView
@@ -111,6 +117,7 @@ class MainActivity : ComponentActivity() {
         store = LoopStore(this)
         saved = store.all()
         favs = store.favorites()
+        history = store.history()
         try { NewPipe.init(OkDownloader()) } catch (e: Exception) { }
 
         setContentView(buildUi())
@@ -222,6 +229,24 @@ class MainActivity : ComponentActivity() {
             addView(modeBtn, LinearLayout.LayoutParams(88.dp, 64.dp).apply { marginStart = 8.dp })
         }
         col.add(searchRow)
+
+        suggest = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = bgShape(Colors.PANEL)
+            setPadding(6.dp, 6.dp, 6.dp, 6.dp)
+            visibility = View.GONE
+        }
+        col.add(suggest, top = 6)
+        query.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: Editable?) {
+                if (!ignoreText && query.hasFocus()) updateSuggestions()
+            }
+        })
+        query.setOnFocusChangeListener { _, focused ->
+            if (focused) updateSuggestions() else suggest.visibility = View.GONE
+        }
 
         results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         col.add(results, top = 10)
@@ -664,11 +689,98 @@ class MainActivity : ComponentActivity() {
 
     // ---------- search ----------
 
+    // ---------- suggestions & history ----------
+
+    private val fetchSuggestions = Runnable {
+        val q = query.text.toString().trim()
+        if (q.isEmpty() || extractId(q) != null) return@Runnable
+        val token = suggestToken
+        io.execute {
+            val list = try {
+                ServiceList.YouTube.suggestionExtractor.suggestionList(q)
+            } catch (e: Throwable) {
+                emptyList<String>()
+            }
+            ui.post {
+                if (token == suggestToken && query.hasFocus() && query.text.toString().trim() == q) {
+                    renderSuggestions(q, list)
+                }
+            }
+        }
+    }
+
+    private fun updateSuggestions() {
+        suggestToken++
+        ui.removeCallbacks(fetchSuggestions)
+        val q = query.text.toString().trim()
+        renderSuggestions(q, emptyList())
+        if (q.isNotEmpty() && extractId(q) == null) ui.postDelayed(fetchSuggestions, 250)
+    }
+
+    private fun renderSuggestions(q: String, live: List<String>) {
+        suggest.removeAllViews()
+        val past = if (q.isEmpty()) history.take(8)
+        else history.filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) }.take(3)
+        val fresh = live.filter { s -> past.none { it.equals(s, ignoreCase = true) } }.take(6)
+
+        past.forEach { h ->
+            val pick = suggestRow("🕘  $h") { pickSuggestion(h) }
+            val del = key("✕", Colors.PANEL, 56, 18f) {
+                history.remove(h)
+                store.saveHistory(history)
+                renderSuggestions(q, live)
+            }
+            suggest.add(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(pick, LinearLayout.LayoutParams(0, 56.dp, 1f))
+                addView(del, LinearLayout.LayoutParams(56.dp, 56.dp))
+            })
+        }
+        fresh.forEach { s -> suggest.add(suggestRow("🔍  $s") { pickSuggestion(s) }) }
+        if (q.isEmpty() && history.isNotEmpty()) {
+            suggest.add(suggestRow("Clear search history", Colors.DIM) {
+                history.clear()
+                store.saveHistory(history)
+                renderSuggestions(q, live)
+            })
+        }
+        suggest.visibility = if (suggest.childCount > 0) View.VISIBLE else View.GONE
+    }
+
+    private fun suggestRow(text: String, color: Int = Colors.INK, click: () -> Unit) =
+        key(text, Colors.PANEL, 56, 17f, click).apply {
+            setTextColor(color)
+            typeface = Typeface.DEFAULT
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setPadding(12.dp, 0, 12.dp, 0)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+
+    private fun pickSuggestion(text: String) {
+        ignoreText = true
+        query.setText(text)
+        query.setSelection(text.length)
+        ignoreText = false
+        doSearch()
+    }
+
+    private fun remember(q: String) {
+        history.removeAll { it.equals(q, ignoreCase = true) }
+        history.add(0, q)
+        while (history.size > 30) history.removeAt(history.size - 1)
+        store.saveHistory(history)
+    }
+
     private fun doSearch() {
         val q = query.text.toString().trim()
         if (q.isEmpty()) return
+        suggestToken++
+        ui.removeCallbacks(fetchSuggestions)
+        suggest.visibility = View.GONE
         hideKeyboard()
         extractId(q)?.let { load(it, ""); return }
+        remember(q)
         val token = ++searchToken
         showMessage("Searching…")
         val filter = if (musicMode) YoutubeSearchQueryHandlerFactory.MUSIC_SONGS else YoutubeSearchQueryHandlerFactory.VIDEOS

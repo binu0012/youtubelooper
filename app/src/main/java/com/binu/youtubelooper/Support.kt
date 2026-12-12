@@ -88,6 +88,17 @@ class LoopStore(context: Context) {
         prefs.edit().putString("favorites", arr.toString()).apply()
     }
 
+    fun history(): MutableList<String> = try {
+        val arr = JSONArray(prefs.getString("history", "[]"))
+        MutableList(arr.length()) { arr.getString(it) }
+    } catch (e: Exception) {
+        mutableListOf()
+    }
+
+    fun saveHistory(list: List<String>) {
+        prefs.edit().putString("history", JSONArray(list).toString()).apply()
+    }
+
     fun save(list: List<SavedLoop>) {
         val arr = JSONArray()
         list.forEach { arr.put(JSONObject().put("id", it.id).put("title", it.title).put("a", it.a.toDouble()).put("b", it.b.toDouble())) }
