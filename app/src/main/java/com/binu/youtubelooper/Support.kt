@@ -799,11 +799,12 @@ class SansSpan : android.text.style.MetricAffectingSpan() {
     override fun updateMeasureState(tp: android.text.TextPaint) = apply(tp)
 }
 
-private val DIGITS = Regex("[0-9][0-9:.,%]*")
+// numbers, including signs and halves: 1:02.3  45%  +½  −½
+private val DIGITS = Regex("[+\u2212-]?[0-9\u00BD][0-9:.,%\u00BD]*")
 
 /** Same text, with every number (times, percentages, counts) set in sans-serif. */
 fun mixDigits(text: CharSequence?): CharSequence? {
-    if (text == null || text.none { it.isDigit() }) return text
+    if (text == null || text.none { it.isDigit() || it == '\u00BD' }) return text
     val sb = android.text.SpannableStringBuilder(text)
     DIGITS.findAll(text).forEach { m ->
         sb.setSpan(SansSpan(), m.range.first, m.range.last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
