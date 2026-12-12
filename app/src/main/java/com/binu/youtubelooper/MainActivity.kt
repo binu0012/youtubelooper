@@ -241,7 +241,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun key(text: String, color: Int = Colors.KEY, height: Int = 64, size: Float = 18f, click: () -> Unit) =
-        Button(this).apply {
+        object : Button(this) {
+            override fun setText(t: CharSequence?, type: BufferType?) = super.setText(mixDigits(t), BufferType.SPANNABLE)
+        }.apply {
             this.text = text
             isAllCaps = false
             stateListAnimator = null
@@ -264,7 +266,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun label(text: String = "", size: Float = 16f, color: Int = Colors.INK, bold: Boolean = false) =
-        TextView(this).apply {
+        object : TextView(this) {
+            // words in Lora, numbers in sans-serif
+            override fun setText(t: CharSequence?, type: BufferType?) = super.setText(mixDigits(t), BufferType.SPANNABLE)
+        }.apply {
             this.text = text
             setTextColor(color)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, size)

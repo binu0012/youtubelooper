@@ -781,8 +781,34 @@ object Fonts {
             val family = ctx.resources.getFont(R.font.serif)
             serif = android.graphics.Typeface.create(family, android.graphics.Typeface.NORMAL)
             serifBold = android.graphics.Typeface.create(family, android.graphics.Typeface.BOLD)
+            // words in Lora everywhere; numbers get swapped to sans-serif (see mixDigits)
+            regular = serif
+            bold = serifBold
         } catch (e: Exception) { }
     }
+}
+
+/** Draws its text in the phone's sans-serif (keeps bold if the text around it is bold). */
+class SansSpan : android.text.style.MetricAffectingSpan() {
+    private fun apply(tp: android.text.TextPaint) {
+        val wasBold = tp.typeface?.isBold == true || tp.isFakeBoldText
+        tp.typeface = if (wasBold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+        tp.isFakeBoldText = false
+    }
+    override fun updateDrawState(tp: android.text.TextPaint) = apply(tp)
+    override fun updateMeasureState(tp: android.text.TextPaint) = apply(tp)
+}
+
+private val DIGITS = Regex("[0-9][0-9:.,%]*")
+
+/** Same text, with every number (times, percentages, counts) set in sans-serif. */
+fun mixDigits(text: CharSequence?): CharSequence? {
+    if (text == null || text.none { it.isDigit() }) return text
+    val sb = android.text.SpannableStringBuilder(text)
+    DIGITS.findAll(text).forEach { m ->
+        sb.setSpan(SansSpan(), m.range.first, m.range.last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+    return sb
 }
 
 object Colors {
