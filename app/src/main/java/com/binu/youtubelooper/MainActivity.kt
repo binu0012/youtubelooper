@@ -314,7 +314,7 @@ class MainActivity : ComponentActivity() {
     inner class IconKey(icon: Int, private var color: Int, iconDp: Int, text: String?, labelFirst: Boolean = false) :
         LinearLayout(this@MainActivity) {
         val img = ImageView(this@MainActivity).apply { setImageResource(icon) }
-        val txt = label(text ?: "", 18f, bold = true).apply { includeFontPadding = false }
+        val txt = label(text ?: "", 18f, bold = true).apply { includeFontPadding = false; isSingleLine = true }
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
@@ -336,16 +336,18 @@ class MainActivity : ComponentActivity() {
         fun tint(c: Int) { img.imageTintList = ColorStateList.valueOf(c) }
         fun text(t: String?) { txt.text = t ?: ""; txt.visibility = if (t == null) View.GONE else View.VISIBLE }
         private val bigIcon = iconDp
-        /** Smaller icon and text for the tight landscape row. */
+        private val mainIcon = icon
+        private val label0 = text
+        /** Icon to use in the tight landscape row (e.g. the circle arrow with "10" inside). */
+        var compactIcon: Int? = null
+        /** Landscape: icon only, no label, so nothing wraps or squashes. */
         fun compact(on: Boolean) {
-            val d = if (on) minOf(bigIcon, 22) else bigIcon
-            img.layoutParams = (img.layoutParams as LayoutParams).apply { width = d.dp; height = d.dp }
-            txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (on) 15f else 18f)
-            txt.maxLines = 1
-            setPadding(if (on) 2.dp else 8.dp, 0, if (on) 2.dp else 8.dp, 0)
-            val lp = txt.layoutParams as LayoutParams
-            val gap = if (on) 5.dp else 8.dp
-            if (indexOfChild(txt) == 0) (img.layoutParams as LayoutParams).marginStart = gap else lp.marginStart = gap
+            val d = if (on) 30 else bigIcon
+            img.layoutParams = (img.layoutParams as LayoutParams).apply { width = d.dp; height = d.dp; marginStart = 0 }
+            img.setImageResource(if (on) compactIcon ?: mainIcon else mainIcon)
+            txt.visibility = if (on || label0 == null) View.GONE else View.VISIBLE
+            if (!on && indexOfChild(txt) == 0) (img.layoutParams as LayoutParams).marginStart = 8.dp
+            setPadding(if (on) 0 else 8.dp, 0, if (on) 0 else 8.dp, 0)
             requestLayout()
         }
     }
@@ -495,8 +497,8 @@ class MainActivity : ComponentActivity() {
             key("B −½s", size = 16f) { nudge(false, -0.5f) },
             key("B +½s", size = 16f) { nudge(false, 0.5f) })
         r5 = keyRow(10,
-            iconKey(R.drawable.ic_replay, iconDp = 32, text = "10s") { skip(-10f) },
-            iconKey(R.drawable.ic_forward, iconDp = 32, text = "10s", labelFirst = true) { skip(10f) })
+            iconKey(R.drawable.ic_replay, iconDp = 32, text = "10s") { skip(-10f) }.apply { compactIcon = R.drawable.ic_rew10 },
+            iconKey(R.drawable.ic_forward, iconDp = 32, text = "10s", labelFirst = true) { skip(10f) }.apply { compactIcon = R.drawable.ic_ff10 })
         r4 = keyRow(10,
             iconKey(R.drawable.ic_to_a, iconDp = 26, text = "To A") { seek(a ?: 0f) },
             iconKey(R.drawable.ic_star, iconDp = 26, text = "Save") { saveLoop() },
@@ -722,6 +724,11 @@ class MainActivity : ComponentActivity() {
         landMain = null
         hideBars(land)
         listOf(r4, r5).forEach { r -> for (k in 0 until r.childCount) (r.getChildAt(k) as? IconKey)?.compact(land) }
+        for (k in 0 until r3.childCount) (r3.getChildAt(k) as? Button)?.apply {
+            maxLines = 1
+            setPadding(2.dp, 0, 2.dp, 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (land) 15f else 16f)
+        }
         empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (land) 11f else 17f)
         nowText.maxLines = if (land) 2 else 1
         val unlockW = minOf(resources.displayMetrics.widthPixels - 48.dp, 520.dp)
