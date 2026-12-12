@@ -296,7 +296,7 @@ class LoopGlowView(context: Context) : View(context) {
     private var level = 0f
     private var introStart = 0L
     private var lastFrame = 0L
-    private val lapSecs = 1.1f      // one lap around the cover, steady speed
+    private val lapSecs = 0.7f      // one quick lap around the cover, steady speed
     private val exitSecs = 0.75f    // then straight on out toward you, no pause
     private val startFrac = 0.1f
     private val rect = RectF()
@@ -636,7 +636,7 @@ class LoopGlowView(context: Context) : View(context) {
                 val x = ((t - lapSecs) / exitSecs).coerceIn(0f, 1f)
                 pmm.getPosTan((perim * startFrac) % perim, pos, tan)
                 val p0x = pos[0]; val p0y = pos[1]
-                val v = perim / lapSecs * exitSecs
+                val v = perim / 1.1f * exitSecs   // fly-out shape tuned and kept as it was
                 val c1x = p0x + tan[0] * v * 0.3f; val c1y = p0y + tan[1] * v * 0.3f
                 val ex = ox + cw * 0.56f; val ey = oy + ch * 0.45f
                 val c2x = ex + (c1x - ex) * 0.3f; val c2y = ey + (c1y - ey) * 0.3f + ch * 0.25f
