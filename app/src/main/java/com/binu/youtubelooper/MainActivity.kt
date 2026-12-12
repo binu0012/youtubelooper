@@ -132,6 +132,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var setBBtn: Button
     private lateinit var favList: LinearLayout
     private lateinit var heartBtn: IconKey
+    private lateinit var skipBack: View
+    private lateinit var skipFwd: View
     private lateinit var saveBtn: IconKey
     private lateinit var lockOverlay: FrameLayout
     private lateinit var scroll: ScrollView
@@ -551,6 +553,22 @@ class MainActivity : ComponentActivity() {
         playerBox.addView(art, FrameLayout.LayoutParams(-1, -1))
         empty = label("Loading…", 17f, Colors.DIM).apply { gravity = Gravity.CENTER }
         playerBox.addView(empty, FrameLayout.LayoutParams(-1, -1))
+        // 10s back / forward floating on the cover (portrait)
+        fun overlaySkip(icon: Int, by: Float) = FrameLayout(this).apply {
+            background = RippleDrawable(
+                ColorStateList.valueOf(0x55FFFFFF),
+                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x8C000000.toInt()) },
+                null
+            )
+            isClickable = true
+            setOnClickListener { skip(by) }
+            addView(ImageView(this@MainActivity).apply { setImageResource(icon) },
+                FrameLayout.LayoutParams(34.dp, 34.dp, Gravity.CENTER))
+        }
+        skipBack = overlaySkip(R.drawable.ic_rew10, -10f)
+        skipFwd = overlaySkip(R.drawable.ic_ff10, 10f)
+        playerBox.addView(skipBack, FrameLayout.LayoutParams(60.dp, 60.dp, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = 18.dp })
+        playerBox.addView(skipFwd, FrameLayout.LayoutParams(60.dp, 60.dp, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = 18.dp })
 
         nowText = label("", 17f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         heartBtn = iconKey(R.drawable.ic_heart_border, Colors.PANEL, 28) { toggleFav() }
@@ -853,6 +871,9 @@ class MainActivity : ComponentActivity() {
         col.removeAllViews()
         landMain = null
         hideBars(land)
+        // on the cover in portrait; in landscape the cover is tiny, so they stay in the button row
+        skipBack.visibility = if (land) View.GONE else View.VISIBLE
+        skipFwd.visibility = if (land) View.GONE else View.VISIBLE
         listOf(r4, r5).forEach { r -> for (k in 0 until r.childCount) (r.getChildAt(k) as? IconKey)?.compact(land) }
         for (k in 0 until r3.childCount) (r3.getChildAt(k) as? Button)?.apply {
             maxLines = 1
@@ -877,7 +898,7 @@ class MainActivity : ComponentActivity() {
                 col.add(times, top = 4)
                 col.add(loopStrip, top = 10, height = 52.dp)
                 // main keys first (Play/Loop, then A/B), extras below
-                listOf(r1 to 88, r2 to 80, r5 to 60, r3 to 60, r4 to 64).forEachIndexed { i, (r, h) ->
+                listOf(r1 to 88, r2 to 80, r3 to 60, r4 to 64).forEachIndexed { i, (r, h) ->
                     sizeRow(r, h)
                     col.add(r, top = if (i == 0) 14 else 10, height = h.dp)
                 }
