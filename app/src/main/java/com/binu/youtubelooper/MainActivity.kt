@@ -906,6 +906,7 @@ class MainActivity : ComponentActivity() {
 
     /** My songs: each song, with its saved loops listed under it. */
     private fun renderFavs() {
+        renderLoopChips()
         favList.removeAllViews()
         if (favs.isEmpty()) {
             favList.addView(label("Tap ♡ next to a song, or save a loop, to add it here.", 16f, Colors.DIM))
