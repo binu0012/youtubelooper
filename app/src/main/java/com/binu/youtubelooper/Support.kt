@@ -57,6 +57,8 @@ class OkDownloader : Downloader() {
 /** A YouTube chapter (the labelled sections some videos have). */
 data class Chapter(val title: String, val start: Float)
 
+data class Playlist(var name: String, val ids: MutableList<String>)
+
 data class Favorite(val id: String, val title: String)
 
 data class SavedLoop(val id: String, val title: String, val a: Float, val b: Float, val name: String = "")
@@ -106,6 +108,42 @@ class LoopStore(context: Context) {
         list.forEach { arr.put(JSONObject().put("id", it.id).put("title", it.title)) }
         prefs.edit().putString("recent", arr.toString()).apply()
     }
+
+    fun playlists(): MutableList<Playlist> = try {
+        val arr = JSONArray(prefs.getString("playlists", "[]"))
+        MutableList(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            val ids = o.optJSONArray("ids") ?: JSONArray()
+            Playlist(o.getString("name"), MutableList(ids.length()) { ids.getString(it) })
+        }
+    } catch (e: Exception) {
+        mutableListOf()
+    }
+
+    fun savePlaylists(list: List<Playlist>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(JSONObject().put("name", it.name).put("ids", JSONArray(it.ids))) }
+        prefs.edit().putString("playlists", arr.toString()).apply()
+    }
+
+    /** id -> [play count, last played millis] */
+    fun stats(): MutableMap<String, LongArray> = try {
+        val o = JSONObject(prefs.getString("stats", "{}"))
+        val m = mutableMapOf<String, LongArray>()
+        o.keys().forEach { k -> val a = o.getJSONArray(k); m[k] = longArrayOf(a.getLong(0), a.getLong(1)) }
+        m
+    } catch (e: Exception) {
+        mutableMapOf()
+    }
+
+    fun saveStats(m: Map<String, LongArray>) {
+        val o = JSONObject()
+        m.forEach { (k, v) -> o.put(k, JSONArray().put(v[0]).put(v[1])) }
+        prefs.edit().putString("stats", o.toString()).apply()
+    }
+
+    fun getString(k: String, d: String) = prefs.getString(k, d) ?: d
+    fun putString(k: String, v: String) = prefs.edit().putString(k, v).apply()
 
     fun history(): MutableList<String> = try {
         val arr = JSONArray(prefs.getString("history", "[]"))

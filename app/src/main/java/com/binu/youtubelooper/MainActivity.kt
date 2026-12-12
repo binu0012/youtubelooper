@@ -90,6 +90,14 @@ class MainActivity : ComponentActivity() {
     private var dlPct = 0
     private var dlConfirmAt = 0L
     private lateinit var dlBtn: Button
+    private lateinit var plBtn: Button
+    private var playlists = mutableListOf<Playlist>()
+    private var stats = mutableMapOf<String, LongArray>()
+    private var favFilter = "all"
+    private var favSort = "added"
+    private var favQuery = ""
+    private lateinit var favChips: LinearLayout
+    private lateinit var sortBtn: Button
     private var serviceOn = false
     private var musicMode = true
     private var searchToken = 0
@@ -136,6 +144,10 @@ class MainActivity : ComponentActivity() {
         store.saveFavorites(favs)
         history = store.history()
         recent = store.recent()
+        playlists = store.playlists()
+        stats = store.stats()
+        favFilter = store.getString("favFilter", "all")
+        favSort = store.getString("favSort", "added")
         try { NewPipe.init(OkDownloader()) } catch (e: Exception) { }
 
         setContentView(buildUi())
@@ -339,12 +351,14 @@ class MainActivity : ComponentActivity() {
         nowText = label("", 17f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         heartBtn = key("♡", Colors.PANEL, 56, 26f) { toggleFav() }
         dlBtn = key("⬇", Colors.PANEL, 56, 22f) { toggleDownload() }
+        plBtn = key("☰+", Colors.PANEL, 56, 18f) { videoId?.let { pickPlaylists(it, title) } ?: toast("Pick a song first") }
         titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(nowText, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(dlBtn, LinearLayout.LayoutParams(72.dp, -1).apply { marginStart = 8.dp })
-            addView(heartBtn, LinearLayout.LayoutParams(72.dp, -1).apply { marginStart = 8.dp })
+            addView(plBtn, LinearLayout.LayoutParams(60.dp, -1).apply { marginStart = 8.dp })
+            addView(dlBtn, LinearLayout.LayoutParams(60.dp, -1).apply { marginStart = 8.dp })
+            addView(heartBtn, LinearLayout.LayoutParams(60.dp, -1).apply { marginStart = 8.dp })
         }
 
         bar = LoopBar(this).apply {
@@ -391,7 +405,7 @@ class MainActivity : ComponentActivity() {
         }
 
         favList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        favSection = section("My songs", favList)
+        favSection = buildFavSection()
         updateBtn = key("⬆  Update available · tap to install", Colors.ACC, 56, 17f) { startUpdate() }.apply {
             setTextColor(Colors.ACC_INK)
             visibility = View.GONE
@@ -1100,6 +1114,10 @@ class MainActivity : ComponentActivity() {
         val token = ++loadToken
         videoId = id
         expandedId = null // close any open song in My songs
+        val stat = stats.getOrPut(id) { longArrayOf(0, 0) }
+        stat[0]++
+        stat[1] = System.currentTimeMillis()
+        store.saveStats(stats)
         chapters = emptyList()
         recent.removeAll { it.id == id }
         recent.add(0, Favorite(id, t.ifBlank { favs.firstOrNull { it.id == id }?.title ?: "" }))
@@ -1359,6 +1377,8 @@ class MainActivity : ComponentActivity() {
         }
         confirmId = null
         favs.removeAll { it.id == id }
+        playlists.forEach { it.ids.remove(id) }
+        store.savePlaylists(playlists)
         saved.removeAll { it.id == id }
         store.saveFavorites(favs)
         store.save(saved)
@@ -1382,16 +1402,216 @@ class MainActivity : ComponentActivity() {
         refresh()
     }
 
+    // ---------- organizing My songs ----------
+
+    private fun buildFavSection(): LinearLayout {
+        sortBtn = key("", Colors.KEY, 48, 15f) { cycleSort() }.apply { setPadding(16.dp, 0, 16.dp, 0) }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label("My songs", 20f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(sortBtn, LinearLayout.LayoutParams(-2, 48.dp))
+        }
+        val search = EditText(this).apply {
+            hint = "🔍  Search my songs"
+            setHintTextColor(Colors.DIM)
+            setTextColor(Colors.INK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            isSingleLine = true
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+            background = bgShape(Colors.PANEL)
+            setPadding(16.dp, 0, 16.dp, 0)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(e: Editable?) {
+                    favQuery = e?.toString() ?: ""
+                    renderFavs()
+                }
+            })
+            setOnEditorActionListener { v, _, _ ->
+                getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(v.windowToken, 0)
+                v.clearFocus(); true
+            }
+        }
+        favChips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val chipScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(favChips, FrameLayout.LayoutParams(-2, -1))
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(header, LinearLayout.LayoutParams(-1, 48.dp))
+            addView(search, LinearLayout.LayoutParams(-1, 52.dp).apply { topMargin = 10.dp })
+            addView(chipScroll, LinearLayout.LayoutParams(-1, 48.dp).apply { topMargin = 10.dp })
+            addView(favList, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 12.dp })
+        }
+    }
+
+    private val sortNames = linkedMapOf(
+        "added" to "Recently added", "played" to "Recently played", "plays" to "Most played", "az" to "A–Z"
+    )
+
+    private fun cycleSort() {
+        val keys = sortNames.keys.toList()
+        favSort = keys[(keys.indexOf(favSort) + 1) % keys.size]
+        store.putString("favSort", favSort)
+        renderFavs()
+    }
+
+    private fun renderFavChips() {
+        sortBtn.text = "⇅ " + (sortNames[favSort] ?: "Sort")
+        favChips.removeAllViews()
+        if (favFilter.startsWith("pl:") && playlists.none { "pl:${it.name}" == favFilter }) favFilter = "all"
+        val chips = mutableListOf("all" to "All", "loops" to "🔁 With loops", "offline" to "✓ Offline")
+        playlists.forEach { chips.add("pl:${it.name}" to "☰ ${it.name}") }
+        chips.forEachIndexed { i, (k, text) ->
+            val active = favFilter == k
+            val chip = key(text, if (active) Colors.ACC else Colors.KEY, 48, 16f) {
+                favFilter = k
+                store.putString("favFilter", k)
+                renderFavs()
+            }.apply {
+                setPadding(18.dp, 0, 18.dp, 0)
+                if (active) setTextColor(Colors.ACC_INK)
+            }
+            if (k.startsWith("pl:")) chip.setOnLongClickListener { playlistOptions(k.removePrefix("pl:")); true }
+            favChips.addView(chip, LinearLayout.LayoutParams(-2, -1).apply { if (i > 0) marginStart = 8.dp })
+        }
+        favChips.addView(key("+ Playlist", Colors.PANEL, 48, 16f) { newPlaylist(null) }.apply {
+            setPadding(18.dp, 0, 18.dp, 0)
+        }, LinearLayout.LayoutParams(-2, -1).apply { marginStart = 8.dp })
+    }
+
+    private fun visibleSongs(): List<Favorite> {
+        var list: List<Favorite> = favs
+        val pl = if (favFilter.startsWith("pl:")) playlists.firstOrNull { "pl:${it.name}" == favFilter } else null
+        list = when {
+            favFilter == "loops" -> list.filter { f -> saved.any { it.id == f.id } }
+            favFilter == "offline" -> list.filter { offline.has(it.id) }
+            pl != null -> pl.ids.asReversed().mapNotNull { id -> favs.firstOrNull { it.id == id } }
+            else -> list
+        }
+        val q = favQuery.trim()
+        if (q.isNotEmpty()) list = list.filter { it.title.contains(q, ignoreCase = true) }
+        list = when (favSort) {
+            "played" -> list.sortedByDescending { stats[it.id]?.get(1) ?: 0L }
+            "plays" -> list.sortedByDescending { stats[it.id]?.get(0) ?: 0L }
+            "az" -> list.sortedBy { it.title.lowercase() }
+            else -> list // newest first
+        }
+        // the song that's playing goes to the top
+        return list.sortedByDescending { it.id == videoId }
+    }
+
+    private fun dialog() = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+
+    /** Tick which playlists a song belongs to. */
+    private fun pickPlaylists(id: String, t: String) {
+        if (playlists.isEmpty()) {
+            newPlaylist(id to t)
+            return
+        }
+        val names = playlists.map { it.name }.toTypedArray()
+        val checked = playlists.map { id in it.ids }.toBooleanArray()
+        dialog()
+            .setTitle("Add to playlists")
+            .setMultiChoiceItems(names, checked) { _, which, on -> checked[which] = on }
+            .setPositiveButton("Done") { _, _ ->
+                playlists.forEachIndexed { i, p ->
+                    if (checked[i] && id !in p.ids) p.ids.add(id)
+                    if (!checked[i]) p.ids.remove(id)
+                }
+                if (checked.any { it }) addSong(id, t)
+                store.savePlaylists(playlists)
+                renderFavs(); refresh()
+            }
+            .setNeutralButton("New playlist") { _, _ -> newPlaylist(id to t) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** Make a playlist; if a song is given, put it in. */
+    private fun newPlaylist(song: Pair<String, String>?) {
+        val input = EditText(this).apply {
+            hint = "Playlist name"
+            isSingleLine = true
+            setPadding(20.dp, 16.dp, 20.dp, 16.dp)
+        }
+        dialog()
+            .setTitle("New playlist")
+            .setView(input)
+            .setPositiveButton("Create") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isEmpty()) return@setPositiveButton
+                val p = playlists.firstOrNull { it.name.equals(name, true) } ?: Playlist(name, mutableListOf()).also { playlists.add(it) }
+                song?.let { (id, t) -> if (id !in p.ids) p.ids.add(id); addSong(id, t) }
+                store.savePlaylists(playlists)
+                favFilter = "pl:${p.name}"
+                store.putString("favFilter", favFilter)
+                renderFavs(); refresh()
+                toast(if (song != null) "Added to ${p.name}" else "Playlist ${p.name} created")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** Hold a playlist chip: rename or delete it. */
+    private fun playlistOptions(name: String) {
+        val p = playlists.firstOrNull { it.name == name } ?: return
+        dialog()
+            .setTitle(name)
+            .setItems(arrayOf("Rename", "Delete playlist (songs stay in My songs)")) { _, which ->
+                if (which == 0) {
+                    val input = EditText(this).apply {
+                        setText(p.name); isSingleLine = true
+                        setPadding(20.dp, 16.dp, 20.dp, 16.dp)
+                    }
+                    dialog().setTitle("Rename playlist").setView(input)
+                        .setPositiveButton("Save") { _, _ ->
+                            val n = input.text.toString().trim()
+                            if (n.isNotEmpty()) {
+                                if (favFilter == "pl:${p.name}") favFilter = "pl:$n"
+                                p.name = n
+                                store.savePlaylists(playlists); store.putString("favFilter", favFilter)
+                                renderFavs()
+                            }
+                        }
+                        .setNegativeButton("Cancel", null).show()
+                } else {
+                    playlists.remove(p)
+                    if (favFilter == "pl:$name") favFilter = "all"
+                    store.savePlaylists(playlists); store.putString("favFilter", favFilter)
+                    renderFavs()
+                    toast("Playlist deleted")
+                }
+            }
+            .show()
+    }
+
     /** My songs: each song, with its saved loops listed under it. */
     private fun renderFavs() {
         renderLoopChips()
         favList.removeAllViews()
+        renderFavChips()
         if (favs.isEmpty()) {
             favList.addView(label("Tap ♡ next to a song, or save a loop, to add it here.", 16f, Colors.DIM))
             return
         }
-        // the song that's playing goes to the top
-        favs.sortedByDescending { it.id == videoId }.forEachIndexed { i, f ->
+        val shown = visibleSongs()
+        if (shown.isEmpty()) {
+            favList.addView(label(
+                when {
+                    favQuery.isNotBlank() -> "No songs match \"$favQuery\"."
+                    favFilter.startsWith("pl:") -> "No songs in this playlist yet. Use ☰+ on a playing song, or hold a song below All."
+                    favFilter == "loops" -> "No songs with saved loops yet."
+                    favFilter == "offline" -> "No offline songs yet. Tap ⬇ on a playing song."
+                    else -> "Nothing here."
+                }, 16f, Colors.DIM
+            ))
+            return
+        }
+        shown.forEachIndexed { i, f ->
             val loops = saved.filter { it.id == f.id }.sortedWith(compareBy({ it.a }, { it.b }))
             val playing = f.id == videoId
             val expanded = loops.isNotEmpty() && expandedId == f.id
@@ -1412,6 +1632,7 @@ class MainActivity : ComponentActivity() {
                     load(f.id, f.title)
                 }
             }
+            card.setOnLongClickListener { pickPlaylists(f.id, f.title); true }
             val del = key("✕", Colors.DANGER, 64, 22f) { removeSong(f.id) }
             favList.add(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
