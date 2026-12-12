@@ -273,6 +273,51 @@ class LoopBar(context: Context) : View(context) {
     override fun performClick(): Boolean = super.performClick()
 }
 
+/**
+ * Glowing light that travels around the edge of the cover while a loop plays.
+ * Drawn as a few soft strokes (no blur needed), with a rotating gold sweep.
+ */
+class LoopGlowView(context: Context) : View(context) {
+    var active = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+    private val d = resources.displayMetrics.density
+    private val radius = 20 * d
+    private var angle = 0f
+    private var level = 0f
+    private val rect = RectF()
+    private val m = android.graphics.Matrix()
+    private val strokes = listOf(16f to 0.10f, 10f to 0.18f, 6f to 0.32f, 2.5f to 1f).map { (w, a) ->
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = w * d; alpha = (a * 255).toInt() } to a
+    }
+    private var shader: android.graphics.SweepGradient? = null
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        val gold = Colors.MARK
+        val clear = gold and 0x00FFFFFF
+        val bright = 0xFFFFF4D6.toInt()
+        shader = android.graphics.SweepGradient(
+            w / 2f, h / 2f,
+            intArrayOf(clear, gold, bright, gold, clear, clear, gold, bright, gold, clear),
+            floatArrayOf(0f, 0.12f, 0.2f, 0.28f, 0.42f, 0.5f, 0.62f, 0.7f, 0.78f, 0.92f)
+        )
+        strokes.forEach { it.first.shader = shader }
+    }
+
+    override fun onDraw(c: Canvas) {
+        level += ((if (active) 1f else 0f) - level) * 0.12f
+        if (level < 0.01f) { level = 0f; return }
+        angle = (angle + 2.2f) % 360f
+        m.setRotate(angle, width / 2f, height / 2f)
+        shader?.setLocalMatrix(m)
+        rect.set(0f, 0f, width.toFloat(), height.toFloat())
+        strokes.forEach { (p, a) ->
+            p.alpha = (a * level * 255).toInt()
+            c.drawRoundRect(rect, radius, radius, p)
+        }
+        postInvalidateOnAnimation()
+    }
+}
+
 /** Little bouncing bars that show a song is playing; they settle when paused. */
 class EqualizerView(context: Context, private val isPlaying: () -> Boolean) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Colors.INK }

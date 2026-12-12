@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var heartBtn: IconKey
     private lateinit var coverZones: LinearLayout
     private lateinit var coverPlayIcon: ImageView
+    private lateinit var loopGlow: LoopGlowView
     private lateinit var toABig: IconKey
     private lateinit var saveBtn: IconKey
     private lateinit var lockOverlay: FrameLayout
@@ -576,6 +577,8 @@ class MainActivity : ComponentActivity() {
                 img.animate().scaleX(1f).scaleY(1f).alpha(0.6f).setStartDelay(250).setDuration(450).start()
             }
         }
+        loopGlow = LoopGlowView(this)
+        playerBox.addView(loopGlow, FrameLayout.LayoutParams(-1, -1))
         val playZone = zone(R.drawable.ic_play) { togglePlay() }
         coverPlayIcon = playZone.tag as ImageView
         coverZones = LinearLayout(this).apply {
@@ -1719,6 +1722,7 @@ class MainActivity : ComponentActivity() {
     private fun refresh() {
         playBtn.icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         coverPlayIcon.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        loopGlow.active = loopOn && playing
         loopBtn.icon(if (loopOn) R.drawable.ic_loop_on else R.drawable.ic_loop_off)
         loopBtn.bg(if (loopOn) Colors.ACC else Colors.KEY)
         loopBtn.tint(if (loopOn) Colors.ACC_INK else Colors.INK)
