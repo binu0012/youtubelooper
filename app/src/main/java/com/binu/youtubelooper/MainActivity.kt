@@ -1624,6 +1624,7 @@ class MainActivity : ComponentActivity() {
         abText.text = if (a == null && b == null) "" else "A ${a?.let { fmt(it, true) } ?: "–"}  B ${b?.let { fmt(it, true) } ?: "–"}"
         durText.text = if (dur > 0) fmt(dur, false) else ""
         nowText.text = title
+        nowAnim?.let { if (playing) it.resume() else it.pause() }
         renderLoopChips()
         val vid = videoId
         if (vid != null && vid == downloadingId) {
@@ -2120,6 +2121,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /** A song tile: name (up to 2 lines) with an optional small line under it, evenly padded. */
+    private var nowAnim: android.animation.ObjectAnimator? = null
+
     private val thumbCache = android.util.LruCache<String, android.graphics.Bitmap>(80)
 
     /** Small cover image for a song: from the offline copy if saved, otherwise from YouTube. */
@@ -2165,6 +2168,22 @@ class MainActivity : ComponentActivity() {
         }.apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         card.addView(img, FrameLayout.LayoutParams(160.dp, -1, Gravity.START))
         thumbInto(thumbId, img)
+        if (active) {
+            // playing: the cover slowly breathes in and out
+            nowAnim?.cancel()
+            nowAnim = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+                img,
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.12f),
+                android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.12f)
+            ).apply {
+                duration = 3500
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                repeatMode = android.animation.ValueAnimator.REVERSE
+                interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+                start()
+                if (!playing) pause()
+            }
+        }
         val rgb = base and 0x00FFFFFF
         val fade = View(this).apply {
             background = GradientDrawable(
@@ -2192,6 +2211,17 @@ class MainActivity : ComponentActivity() {
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 4.dp })
         }
         card.addView(texts, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
+        if (active) {
+            // bouncing bars on the cover
+            val pill = FrameLayout(this).apply {
+                background = bgShape(0x99000000.toInt(), 10)
+                setPadding(7.dp, 7.dp, 7.dp, 7.dp)
+                addView(EqualizerView(this@MainActivity) { playing }, FrameLayout.LayoutParams(22.dp, 18.dp))
+            }
+            card.addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
+                setMargins(10.dp, 0, 0, 10.dp)
+            })
+        }
         return card
     }
 
