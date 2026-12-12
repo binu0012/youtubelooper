@@ -901,7 +901,13 @@ class MainActivity : ComponentActivity() {
             val loops = saved.filter { it.id == f.id }.sortedWith(compareBy({ it.a }, { it.b }))
             val playing = f.id == videoId
             val expanded = loops.isNotEmpty() && expandedId == f.id
-            val open = key("", if (playing) Colors.ACC else Colors.KEY, 64, 17f) {
+            val name = f.title.ifBlank { f.id }
+            val sub = when {
+                loops.isEmpty() -> null
+                expanded -> "▾  Tap again to play whole song"
+                else -> "▸  ${loops.size} loop${if (loops.size == 1) "" else "s"}"
+            }
+            val card = songCard("♥  $name", sub, playing) {
                 // songs with loops: first tap shows the loops, next tap plays from the start
                 if (loops.isNotEmpty() && expandedId != f.id) {
                     expandedId = f.id
@@ -909,25 +915,14 @@ class MainActivity : ComponentActivity() {
                 } else {
                     load(f.id, f.title)
                 }
-            }.apply {
-                val name = f.title.ifBlank { f.id }
-                text = when {
-                    loops.isEmpty() -> "♥  $name"
-                    expanded -> "♥  $name\n      ▾ tap again to play whole song"
-                    else -> "♥  $name\n      ▸ ${loops.size} loop${if (loops.size == 1) "" else "s"}"
-                }
-                if (playing) setTextColor(Colors.ACC_INK)
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                setPadding(16.dp, 8.dp, 16.dp, 8.dp)
-                maxLines = if (loops.isEmpty()) 2 else 3
-                ellipsize = TextUtils.TruncateAt.END
             }
             val del = key("✕", Colors.DANGER, 64, 22f) { removeSong(f.id) }
             favList.add(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(open, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(del, LinearLayout.LayoutParams(72.dp, 64.dp).apply { marginStart = 8.dp })
-            }, top = if (i == 0) 0 else 16)
+                addView(card, LinearLayout.LayoutParams(0, -2, 1f))
+                // match the card's height exactly
+                addView(del, LinearLayout.LayoutParams(72.dp, -1).apply { marginStart = 8.dp })
+            }, top = if (i == 0) 0 else 14)
 
             if (expanded) loops.forEachIndexed { j, l ->
                 val play = key("🔁  ${fmt(l.a, true)} to ${fmt(l.b, true)}", Colors.MARK_DARK, 60, 18f) {
@@ -953,6 +948,31 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun renderSaved() = renderFavs()
+
+    /** A song tile: name (up to 2 lines) with an optional small line under it, evenly padded. */
+    private fun songCard(title: String, sub: String?, active: Boolean, click: () -> Unit) =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = 64.dp
+            setPadding(16.dp, 12.dp, 16.dp, 12.dp)
+            background = RippleDrawable(
+                ColorStateList.valueOf(0x55FFFFFF),
+                bgShape(if (active) Colors.ACC else Colors.KEY), null
+            )
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { click() }
+            addView(label(title, 17f, if (active) Colors.ACC_INK else Colors.INK, bold = true).apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                includeFontPadding = false
+            })
+            if (sub != null) addView(label(sub, 14f, if (active) Colors.ACC_INK else Colors.DIM).apply {
+                maxLines = 1
+                includeFontPadding = false
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 4.dp })
+        }
 
     // ---------- search ----------
 
