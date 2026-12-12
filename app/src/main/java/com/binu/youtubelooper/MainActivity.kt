@@ -576,6 +576,9 @@ class MainActivity : ComponentActivity() {
         r1 = keyRow(12, playBtn, loopBtn)
         setABtn = key("Set A", Colors.MARK_DARK, size = 24f) { setA() }
         setBBtn = key("Set B", Colors.MARK_DARK, size = 24f) { setB() }
+        // hold A or B to type an exact time
+        setABtn.setOnLongClickListener { typeTime(true); true }
+        setBBtn.setOnLongClickListener { typeTime(false); true }
         r2 = keyRow(12, setABtn, setBBtn)
         r3 = keyRow(8,
             key("A −½s", size = 16f) { nudge(true, -0.5f) },
@@ -1470,6 +1473,75 @@ class MainActivity : ComponentActivity() {
         loopOn = true
         seek(aa)
         refresh()
+    }
+
+    /** "1:23.4", "83.4" or "1:02:03.5" -> seconds */
+    private fun parseTime(raw: String): Float? {
+        val t = raw.trim().replace(',', '.')
+        if (t.isEmpty()) return null
+        val parts = t.split(':')
+        if (parts.size > 3) return null
+        var sec = 0.0
+        for (p in parts) {
+            val v = p.toDoubleOrNull() ?: return null
+            if (v < 0) return null
+            sec = sec * 60 + v
+        }
+        return sec.toFloat()
+    }
+
+    private fun typeTime(isA: Boolean) {
+        if (!ready()) return
+        setABtn.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        val start = (if (isA) a else b) ?: now()
+        val input = EditText(this).apply {
+            setText(fmt(start, true))
+            selectAll()
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+            gravity = Gravity.CENTER
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_DATETIME or android.text.InputType.TYPE_DATETIME_VARIATION_NORMAL
+            setPadding(20.dp, 20.dp, 20.dp, 20.dp)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20.dp, 8.dp, 20.dp, 0)
+            addView(input)
+            addView(label("Like 1:23.4  ·  or seconds: 83.4", 14f, Colors.DIM).apply { gravity = Gravity.CENTER })
+        }
+        val d = dialog()
+            .setTitle(if (isA) "Set A to an exact time" else "Set B to an exact time")
+            .setView(box)
+            .setPositiveButton("Set", null)
+            .setNegativeButton("Cancel", null)
+            .create()
+        d.setOnShowListener {
+            input.requestFocus()
+            d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+            d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val t = parseTime(input.text.toString())
+                val max = if (dur > 0f) dur else Float.MAX_VALUE
+                when {
+                    t == null -> toast("Type a time like 1:23.4")
+                    t > max -> toast("The song is only ${fmt(dur, false)} long")
+                    isA -> {
+                        a = t
+                        b?.let { if (it <= t) b = null }
+                        loopOn = loopOn && b != null
+                        seek(t)
+                        refresh(); d.dismiss()
+                    }
+                    else -> {
+                        val aa = a
+                        if (aa != null && t <= aa) { toast("B has to be after A (${fmt(aa, true)})"); return@setOnClickListener }
+                        b = t
+                        if (aa != null) { loopOn = true; seek(maxOf(aa, t - 2f)) }
+                        refresh(); d.dismiss()
+                    }
+                }
+            }
+        }
+        d.show()
     }
 
     private fun nudge(isA: Boolean, d: Float) {
