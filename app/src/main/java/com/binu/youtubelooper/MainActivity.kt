@@ -1206,7 +1206,11 @@ class MainActivity : ComponentActivity() {
             load(id, t, aa, bb, startAt = pos, autoplay = true)
             loopOn = loop
             refresh()
-        }.apply { txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f) }
+        }.apply {
+            txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            txt.setTextColor(Colors.ACC_INK)
+            tint(Colors.ACC_INK)
+        }
         resumeCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = bgShape(Colors.PANEL, 20)
@@ -1595,6 +1599,7 @@ class MainActivity : ComponentActivity() {
         playBtn.icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         loopBtn.icon(if (loopOn) R.drawable.ic_loop_on else R.drawable.ic_loop_off)
         loopBtn.bg(if (loopOn) Colors.ACC else Colors.KEY)
+        loopBtn.tint(if (loopOn) Colors.ACC_INK else Colors.INK)
         setABtn.text = a?.let { "A " + fmt(it, true) } ?: "Set A"
         setBBtn.text = b?.let { "B " + fmt(it, true) } ?: "Set B"
         if (a != null) setABtn.recolor(Colors.MARK, Colors.MARK_INK) else setABtn.recolor(Colors.MARK_DARK)
@@ -1613,7 +1618,7 @@ class MainActivity : ComponentActivity() {
             val isOff = vid != null && offline.has(vid)
             dlBtn.text(null)
             dlBtn.icon(if (isOff) R.drawable.ic_download_done else R.drawable.ic_download)
-            dlBtn.tint(if (isOff) Colors.ACC else Colors.INK)
+            dlBtn.tint(Colors.INK)
         }
         pushMedia()
         val ri = recent.indexOfFirst { it.id == videoId && it.title.isBlank() }
@@ -1631,7 +1636,7 @@ class MainActivity : ComponentActivity() {
         }
         val isFav = videoId != null && favs.any { it.id == videoId }
         heartBtn.icon(if (isFav) R.drawable.ic_heart else R.drawable.ic_heart_border)
-        heartBtn.tint(if (isFav) Colors.ACC else Colors.INK)
+        heartBtn.tint(Colors.INK)
         bar.duration = dur
         bar.chapters = chapters
         bar.a = a
@@ -1983,7 +1988,7 @@ class MainActivity : ComponentActivity() {
         val btn = FrameLayout(this).apply {
             background = RippleDrawable(
                 ColorStateList.valueOf(0x55FFFFFF),
-                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Colors.ACC) },
+                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Colors.RED) },
                 null
             )
             elevation = 8.dp.toFloat()
@@ -2092,7 +2097,7 @@ class MainActivity : ComponentActivity() {
     /** Song card with its cover on the left, fading smoothly into the card colour. */
     private fun songCard(title: String, sub: String?, active: Boolean, thumbId: String?, click: () -> Unit): View {
         if (thumbId == null) return songCard(title, sub, active, click)
-        val base = if (active) Colors.ACC else Colors.KEY
+        val base = if (active) Colors.CARD_ON else Colors.KEY
         val card = FrameLayout(this).apply {
             background = bgShape(base, 18)
             clipToOutline = true
@@ -2119,7 +2124,7 @@ class MainActivity : ComponentActivity() {
             )
         }
         card.addView(fade, FrameLayout.LayoutParams(160.dp, -1, Gravity.START))
-        val ink = if (active) Colors.ACC_INK else Colors.INK
+        val ink = Colors.INK
         val texts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2131,7 +2136,7 @@ class MainActivity : ComponentActivity() {
                 includeFontPadding = false
                 setShadowLayer(8f, 0f, 1f, 0xCC000000.toInt())
             })
-            if (sub != null) addView(label(sub, 14f, if (active) Colors.ACC_INK else Colors.DIM).apply {
+            if (sub != null) addView(label(sub, 14f, Colors.DIM).apply {
                 maxLines = 1
                 includeFontPadding = false
                 setShadowLayer(6f, 0f, 1f, 0xCC000000.toInt())
@@ -2149,17 +2154,17 @@ class MainActivity : ComponentActivity() {
             setPadding(16.dp, 12.dp, 16.dp, 12.dp)
             background = RippleDrawable(
                 ColorStateList.valueOf(0x55FFFFFF),
-                bgShape(if (active) Colors.ACC else Colors.KEY), null
+                bgShape(if (active) Colors.CARD_ON else Colors.KEY), null
             )
             isClickable = true
             isFocusable = true
             setOnClickListener { click() }
-            addView(label(title, 17f, if (active) Colors.ACC_INK else Colors.INK, bold = true).apply {
+            addView(label(title, 17f, Colors.INK, bold = true).apply {
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
                 includeFontPadding = false
             })
-            if (sub != null) addView(label(sub, 14f, if (active) Colors.ACC_INK else Colors.DIM).apply {
+            if (sub != null) addView(label(sub, 14f, Colors.DIM).apply {
                 maxLines = 1
                 includeFontPadding = false
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 4.dp })

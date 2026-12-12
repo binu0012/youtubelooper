@@ -197,7 +197,7 @@ class LoopBar(context: Context) : View(context) {
     private val played = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55FF0033 }
     private val zone = Paint().apply { color = 0x40FFFFFF }
     private val edge = Paint().apply { color = Colors.INK }
-    private val head = Paint().apply { color = Colors.ACC }
+    private val head = Paint().apply { color = Colors.RED }
     private val r = RectF()
 
     override fun onDraw(c: Canvas) {
@@ -270,18 +270,20 @@ class LoopBar(context: Context) : View(context) {
 }
 
 object Colors {
-    // YouTube-style dark mode: near-black, dark greys, YouTube red
-    const val BG = 0xFF0F0F0F.toInt()
-    const val PANEL = 0xFF212121.toInt()
-    const val KEY = 0xFF2E2E2E.toInt()
-    const val INK = 0xFFF1F1F1.toInt()
-    const val DIM = 0xFFAAAAAA.toInt()
-    const val ACC = 0xFFFF0033.toInt()       // YouTube red: loop on, now playing
-    const val ACC_INK = 0xFFFFFFFF.toInt()
-    const val MARK = 0xFFFF4E45.toInt()      // lighter red: A and B markers once set
-    const val MARK_DARK = 0xFF4A1418.toInt() // dark red: A and B not set yet
-    const val MARK_INK = 0xFFFFFFFF.toInt()
-    const val DANGER = 0xFF3A1A1D.toInt()
+    // Calm dark theme: soft greys, white for "on", muted clay for A/B. Red only on the seek bar.
+    const val BG = 0xFF121212.toInt()
+    const val PANEL = 0xFF1E1E1E.toInt()
+    const val KEY = 0xFF2A2A2A.toInt()
+    const val CARD_ON = 0xFF3A3A3A.toInt()   // the song that's playing
+    const val INK = 0xFFECECEC.toInt()
+    const val DIM = 0xFF9A9A9A.toInt()
+    const val ACC = 0xFFECECEC.toInt()       // "on" state: soft white (loop on, selected chip)
+    const val ACC_INK = 0xFF161616.toInt()   // text/icons on the soft white
+    const val MARK = 0xFFC99A8E.toInt()      // muted clay: A and B once set
+    const val MARK_DARK = 0xFF35292A.toInt() // A and B not set yet, loop rows
+    const val MARK_INK = 0xFF1E1412.toInt()
+    const val DANGER = 0xFF33262A.toInt()
+    const val RED = 0xFFFF0033.toInt()       // YouTube red: seek bar only
 }
 
 /**
