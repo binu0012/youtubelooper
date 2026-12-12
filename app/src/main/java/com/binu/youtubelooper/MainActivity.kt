@@ -566,7 +566,7 @@ class MainActivity : ComponentActivity() {
         }
 
         bar = LoopBar(this).apply {
-            onSeek = { seek(it) }
+            onSeek = { userSeek(it) }
             onChapterHold = { loopChapter(it) }
             onScrub = { t, x -> scrubBubble(t, x) }
         }
@@ -587,6 +587,11 @@ class MainActivity : ComponentActivity() {
         r1 = keyRow(12, playBtn, loopBtn)
         setABtn = key("Set A", Colors.MARK_DARK, size = 24f) { setA() }
         setBBtn = key("Set B", Colors.MARK_DARK, size = 24f) { setB() }
+        listOf(setABtn, setBBtn).forEach {
+            it.typeface = Typeface.DEFAULT // spans pick bold letter + regular time
+            it.includeFontPadding = false
+            it.setLineSpacing(0f, 0.95f)
+        }
         // hold A or B to type an exact time
         setABtn.setOnLongClickListener { typeTime(true); true }
         setBBtn.setOnLongClickListener { typeTime(false); true }
@@ -771,7 +776,7 @@ class MainActivity : ComponentActivity() {
             val end = if (i + 1 < chapters.size) chapters[i + 1].start else dur
             val cur = i == currentIdx
             val card = songCard(ch.title.ifBlank { "Chapter ${i + 1}" }, "${fmt(ch.start, false)} – ${fmt(end, false)}", cur) {
-                seek(ch.start)
+                userSeek(ch.start)
                 if (!playing) togglePlay()
                 chaptersOverlay.visibility = View.GONE
             }
@@ -1069,6 +1074,18 @@ class MainActivity : ComponentActivity() {
         if (abs(exo.volume - v) > 0.01f) exo.volume = v
     }
 
+    /** A jump you made yourself: landing outside the A–B section turns Loop off. */
+    private fun userSeek(t: Float) {
+        val aa = a
+        val bb = b
+        if (loopOn && aa != null && bb != null && (t < aa - 0.05f || t > bb)) {
+            loopOn = false
+            toast("Loop off")
+        }
+        seek(t)
+        refresh()
+    }
+
     /** Jump back or forward by a few seconds. */
     // ---------- media controls (notification + lock screen) ----------
 
@@ -1077,7 +1094,7 @@ class MainActivity : ComponentActivity() {
         ms.setCallback(object : android.media.session.MediaSession.Callback() {
             override fun onPlay() { if (!playing) togglePlay() }
             override fun onPause() { if (playing) togglePlay() }
-            override fun onSeekTo(pos: Long) { seek(pos / 1000f) }
+            override fun onSeekTo(pos: Long) { userSeek(pos / 1000f) }
             override fun onSkipToNext() { skip(10f) }
             override fun onSkipToPrevious() { skip(-10f) }
             override fun onCustomAction(action: String, extras: Bundle?) { mediaAction(action) }
@@ -1317,7 +1334,7 @@ class MainActivity : ComponentActivity() {
     private fun skip(by: Float) {
         if (!ready()) return
         val max = if (dur > 0f) dur - 0.5f else Float.MAX_VALUE
-        seek((now() + by).coerceIn(0f, max))
+        userSeek((now() + by).coerceIn(0f, max))
     }
 
     private fun seek(t: Float) {
@@ -1495,6 +1512,17 @@ class MainActivity : ComponentActivity() {
         refresh()
     }
 
+    /** Big bold letter, with the time (or "tap to set") small underneath. */
+    private fun abLabel(letter: String, t: Float?): CharSequence {
+        val sub = t?.let { fmt(it, true) } ?: "tap to set"
+        val sp = android.text.SpannableString("$letter\n$sub")
+        sp.setSpan(android.text.style.RelativeSizeSpan(1.5f), 0, letter.length, 0)
+        sp.setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, letter.length, 0)
+        sp.setSpan(android.text.style.RelativeSizeSpan(0.6f), letter.length + 1, sp.length, 0)
+        sp.setSpan(android.text.style.StyleSpan(Typeface.NORMAL), letter.length + 1, sp.length, 0)
+        return sp
+    }
+
     /** "1:23.4", "83.4" or "1:02:03.5" -> seconds */
     private fun parseTime(raw: String): Float? {
         val t = raw.trim().replace(',', '.')
@@ -1616,8 +1644,8 @@ class MainActivity : ComponentActivity() {
         loopBtn.icon(if (loopOn) R.drawable.ic_loop_on else R.drawable.ic_loop_off)
         loopBtn.bg(if (loopOn) Colors.ACC else Colors.KEY)
         loopBtn.tint(if (loopOn) Colors.ACC_INK else Colors.INK)
-        setABtn.text = a?.let { "A " + fmt(it, true) } ?: "Set A"
-        setBBtn.text = b?.let { "B " + fmt(it, true) } ?: "Set B"
+        setABtn.text = abLabel("A", a)
+        setBBtn.text = abLabel("B", b)
         if (a != null) setABtn.recolor(Colors.MARK, Colors.MARK_INK) else setABtn.recolor(Colors.MARK_DARK)
         if (b != null) setBBtn.recolor(Colors.MARK, Colors.MARK_INK) else setBBtn.recolor(Colors.MARK_DARK)
         abText.text = if (a == null && b == null) "" else "A ${a?.let { fmt(it, true) } ?: "–"}  B ${b?.let { fmt(it, true) } ?: "–"}"
