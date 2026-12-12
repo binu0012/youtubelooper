@@ -54,6 +54,9 @@ class OkDownloader : Downloader() {
     }
 }
 
+/** A YouTube chapter (the labelled sections some videos have). */
+data class Chapter(val title: String, val start: Float)
+
 data class Favorite(val id: String, val title: String)
 
 data class SavedLoop(val id: String, val title: String, val a: Float, val b: Float)
@@ -129,6 +132,26 @@ class LoopBar(context: Context) : View(context) {
     var a: Float? = null
     var b: Float? = null
     var onSeek: ((Float) -> Unit)? = null
+    var chapters: List<Chapter> = emptyList()
+    var onChapterHold: ((Int) -> Unit)? = null
+    private var held = false
+    private val gestures = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent) = true
+        override fun onLongPress(e: MotionEvent) {
+            if (chapters.size < 2 || duration <= 0f) return
+            held = true
+            val t = (e.x / width).coerceIn(0f, 1f) * duration
+            val i = chapters.indexOfLast { it.start <= t }.coerceAtLeast(0)
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            onChapterHold?.invoke(i)
+        }
+    })
+    private val gap = Paint().apply { color = Colors.BG }
+    private val chapterText = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Colors.INK
+        textSize = 13 * resources.displayMetrics.scaledDensity
+        isFakeBoldText = true
+    }
 
     private val d = resources.displayMetrics.density
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Colors.PANEL }
@@ -156,13 +179,29 @@ class LoopBar(context: Context) : View(context) {
             c.drawRect(x(aa), 0f, x(bb), h, zone)
             c.drawRect(x(bb) - 2 * d, 0f, x(bb) + 2 * d, h, edge)
         }
+        // chapter dividers and names
+        if (chapters.size > 1) {
+            chapters.forEachIndexed { i, ch ->
+                val sx = x(ch.start)
+                if (i > 0) c.drawRect(sx - 1.5f * d, 0f, sx + 1.5f * d, h, gap)
+                val ex = if (i + 1 < chapters.size) x(chapters[i + 1].start) else w
+                val room = ex - sx - 12 * d
+                if (h >= 40 * d && room > 24 * d) {
+                    val name = android.text.TextUtils.ellipsize(ch.title, chapterText, room, android.text.TextUtils.TruncateAt.END)
+                    c.drawText(name, 0, name.length, sx + 7 * d, 6 * d - chapterText.ascent(), chapterText)
+                }
+            }
+        }
         c.drawRect(x(position) - 3 * d, 0f, x(position) + 3 * d, h, head)
         c.restore()
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (duration <= 0f) return false
+        gestures.onTouchEvent(e)
         val t = (e.x / width).coerceIn(0f, 1f) * duration
+        if (e.action == MotionEvent.ACTION_DOWN) held = false
+        if (held) return true
         when (e.action) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                 parent?.requestDisallowInterceptTouchEvent(true)

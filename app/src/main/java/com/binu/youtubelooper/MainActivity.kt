@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
     private var a: Float? = null
     private var b: Float? = null
     private var loopOn = false
+    private var chapters: List<Chapter> = emptyList()
     private var playing = false
     private var cur = 0f
     private var curAt = 0L
@@ -319,7 +320,10 @@ class MainActivity : ComponentActivity() {
             addView(heartBtn, LinearLayout.LayoutParams(72.dp, -1).apply { marginStart = 8.dp })
         }
 
-        bar = LoopBar(this).apply { onSeek = { seek(it) } }
+        bar = LoopBar(this).apply {
+            onSeek = { seek(it) }
+            onChapterHold = { loopChapter(it) }
+        }
 
         curText = label("0:00.0", 18f)
         abText = label("", 18f, Colors.MARK, bold = true).apply { gravity = Gravity.CENTER; maxLines = 1 }
@@ -722,6 +726,7 @@ class MainActivity : ComponentActivity() {
         val token = ++loadToken
         videoId = id
         expandedId = null // close any open song in My songs
+        chapters = emptyList()
         recent.removeAll { it.id == id }
         recent.add(0, Favorite(id, t.ifBlank { favs.firstOrNull { it.id == id }?.title ?: "" }))
         while (recent.size > 15) recent.removeAt(recent.size - 1)
@@ -752,6 +757,8 @@ class MainActivity : ComponentActivity() {
                 ui.post { if (token == loadToken) startDirect(r, a0 ?: 0f) }
             } catch (e: Throwable) {
                 ui.post { if (token == loadToken) startEmbed(id, a0 ?: 0f) }
+                val ch = DirectAudio.chapters(id)
+                ui.post { if (token == loadToken) { chapters = ch; refresh() } }
             }
         }
     }
@@ -759,6 +766,7 @@ class MainActivity : ComponentActivity() {
     /** Ad-free: play the raw audio ourselves. */
     private fun startDirect(r: Resolved, at: Float) {
         direct = true
+        chapters = r.chapters
         if (title.isBlank()) title = r.title
         exo.setMediaSource(DirectAudio.mediaSource(r))
         exo.prepare()
@@ -859,6 +867,21 @@ class MainActivity : ComponentActivity() {
         refresh()
     }
 
+    /** Hold a chapter on the seek bar to loop that whole chapter. */
+    private fun loopChapter(i: Int) {
+        if (videoId == null || i !in chapters.indices) return
+        val start = chapters[i].start
+        val end = if (i + 1 < chapters.size) chapters[i + 1].start else dur
+        if (end <= start) return
+        a = start
+        b = end
+        loopOn = true
+        seek(start)
+        if (!playing) togglePlay()
+        refresh()
+        toast("Looping: ${chapters[i].title.ifBlank { "chapter ${i + 1}" }}")
+    }
+
     private fun saveLoop() {
         val id = videoId
         val aa = a
@@ -902,6 +925,7 @@ class MainActivity : ComponentActivity() {
         heartBtn.text = if (isFav) "♥" else "♡"
         heartBtn.setTextColor(if (isFav) Colors.MARK else Colors.INK)
         bar.duration = dur
+        bar.chapters = chapters
         bar.a = a
         bar.b = b
         bar.invalidate()

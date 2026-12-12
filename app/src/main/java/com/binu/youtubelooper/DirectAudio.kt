@@ -23,6 +23,7 @@ class Resolved(
     val manifest: String?,
     val title: String,
     val thumb: String?,
+    val chapters: List<Chapter>,
 )
 
 object DirectAudio {
@@ -49,7 +50,22 @@ object DirectAudio {
             null
         }
         val thumb = info.thumbnails.maxByOrNull { it.height }?.url
-        return Resolved(id, best.content, manifest, info.name ?: "", thumb)
+        return Resolved(id, best.content, manifest, info.name ?: "", thumb, chaptersOf(info))
+    }
+
+    fun chaptersOf(info: StreamInfo): List<Chapter> = try {
+        info.streamSegments.orEmpty()
+            .map { Chapter(it.title ?: "", it.startTimeSeconds.toFloat()) }
+            .sortedBy { it.start }
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    /** Just the chapters, for songs that play in YouTube's own player. */
+    fun chapters(id: String): List<Chapter> = try {
+        chaptersOf(StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id"))
+    } catch (e: Exception) {
+        emptyList()
     }
 
     fun mediaSource(r: Resolved): MediaSource {
