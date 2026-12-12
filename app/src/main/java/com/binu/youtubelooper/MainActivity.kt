@@ -558,6 +558,7 @@ class MainActivity : ComponentActivity() {
         bar = LoopBar(this).apply {
             onSeek = { seek(it) }
             onChapterHold = { loopChapter(it) }
+            onScrub = { t, x -> scrubBubble(t, x) }
         }
 
         curText = label("0:00.0", 18f)
@@ -2010,6 +2011,38 @@ class MainActivity : ComponentActivity() {
         val xOff = (anchor.width - (size + 16.dp)) / 2
         pw.showAsDropDown(anchor, xOff, -(anchor.height + size + 16.dp))
         ui.postDelayed({ if (pw.isShowing) pw.dismiss() }, 5000)
+    }
+
+    private var bubble: android.widget.PopupWindow? = null
+    private var bubbleText: TextView? = null
+
+    /** Bubble above the seek bar while sliding: chapter name and time under your finger. */
+    private fun scrubBubble(t: Float?, x: Float) {
+        if (t == null) { bubble?.dismiss(); return }
+        val ch = chapters.lastOrNull { it.start <= t }?.title?.takeIf { chapters.size > 1 && it.isNotBlank() }
+        val tv = bubbleText ?: label("", 16f, Colors.ACC_INK, bold = true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 2
+            maxWidth = 260.dp
+            ellipsize = TextUtils.TruncateAt.END
+            background = bgShape(Colors.ACC, 14)
+            setPadding(16.dp, 10.dp, 16.dp, 10.dp)
+        }.also { bubbleText = it }
+        tv.text = if (ch != null) "$ch\n${fmt(t, false)}" else fmt(t, false)
+        tv.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val w = tv.measuredWidth
+        val h = tv.measuredHeight
+        val loc = IntArray(2)
+        bar.getLocationInWindow(loc)
+        val screenW = root.width
+        val px = (loc[0] + x - w / 2f).toInt().coerceIn(8.dp, (screenW - w - 8.dp).coerceAtLeast(8.dp))
+        val py = loc[1] - h - 10.dp
+        val pw = bubble ?: android.widget.PopupWindow(tv, -2, -2, false).apply {
+            isTouchable = false
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+            elevation = 6.dp.toFloat()
+        }.also { bubble = it }
+        if (pw.isShowing) pw.update(px, py, w, h) else pw.showAtLocation(root, Gravity.NO_GRAVITY, px, py)
     }
 
     private fun loopLabel(l: SavedLoop) =

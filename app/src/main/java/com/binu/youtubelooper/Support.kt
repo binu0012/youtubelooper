@@ -172,6 +172,8 @@ class LoopBar(context: Context) : View(context) {
     var onSeek: ((Float) -> Unit)? = null
     var chapters: List<Chapter> = emptyList()
     var onChapterHold: ((Int) -> Unit)? = null
+    /** While dragging: time under the finger and its x on the bar; null when the finger lifts. */
+    var onScrub: ((Float?, Float) -> Unit)? = null
     private var held = false
     private var dragChapter = -1
     private val gestures = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
@@ -240,10 +242,11 @@ class LoopBar(context: Context) : View(context) {
         gestures.onTouchEvent(e)
         val t = (e.x / width).coerceIn(0f, 1f) * duration
         if (e.action == MotionEvent.ACTION_DOWN) held = false
-        if (held) return true
+        if (held || e.action == MotionEvent.ACTION_CANCEL) { onScrub?.invoke(null, 0f); return true }
         when (e.action) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
+                onScrub?.invoke(t, e.x.coerceIn(0f, width.toFloat()))
                 // little tick each time the finger crosses into another chapter
                 if (chapters.size > 1) {
                     val ci = chapters.indexOfLast { it.start <= t }
@@ -259,6 +262,7 @@ class LoopBar(context: Context) : View(context) {
                 invalidate()
             }
             MotionEvent.ACTION_UP -> {
+                onScrub?.invoke(null, 0f)
                 onSeek?.invoke(t)
                 performClick()
             }
