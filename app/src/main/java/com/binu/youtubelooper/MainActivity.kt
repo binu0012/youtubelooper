@@ -314,7 +314,7 @@ class MainActivity : ComponentActivity() {
 
         // splash lock
         lockOverlay = FrameLayout(this).apply {
-            setBackgroundColor(0x99031419.toInt())
+            setBackgroundColor(0xCC000000.toInt())
             isClickable = true
             visibility = View.GONE
         }

@@ -116,9 +116,9 @@ class LoopBar(context: Context) : View(context) {
 
     private val d = resources.displayMetrics.density
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Colors.PANEL }
-    private val played = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFFFFF }
-    private val zone = Paint().apply { color = 0x55FF7D66 }
-    private val edge = Paint().apply { color = Colors.MARK }
+    private val played = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55FF0033 }
+    private val zone = Paint().apply { color = 0x40FFFFFF }
+    private val edge = Paint().apply { color = Colors.INK }
     private val head = Paint().apply { color = Colors.ACC }
     private val r = RectF()
 
@@ -140,7 +140,7 @@ class LoopBar(context: Context) : View(context) {
             c.drawRect(x(aa), 0f, x(bb), h, zone)
             c.drawRect(x(bb) - 2 * d, 0f, x(bb) + 2 * d, h, edge)
         }
-        c.drawRect(x(position) - 2 * d, 0f, x(position) + 2 * d, h, head)
+        c.drawRect(x(position) - 3 * d, 0f, x(position) + 3 * d, h, head)
         c.restore()
     }
 
@@ -165,17 +165,18 @@ class LoopBar(context: Context) : View(context) {
 }
 
 object Colors {
-    const val BG = 0xFF06232B.toInt()
-    const val PANEL = 0xFF0D3440.toInt()
-    const val KEY = 0xFF145061.toInt()
-    const val INK = 0xFFEEFBFD.toInt()
-    const val DIM = 0xFF9CC7CF.toInt()
-    const val ACC = 0xFF3FE0C5.toInt()
-    const val ACC_INK = 0xFF03241E.toInt()
-    const val MARK = 0xFFFF7D66.toInt()
-    const val MARK_DARK = 0xFF5A2A24.toInt()
-    const val MARK_INK = 0xFF2A0D08.toInt()
-    const val DANGER = 0xFF3A1F1C.toInt()
+    // YouTube-style dark mode: near-black, dark greys, YouTube red
+    const val BG = 0xFF0F0F0F.toInt()
+    const val PANEL = 0xFF212121.toInt()
+    const val KEY = 0xFF2E2E2E.toInt()
+    const val INK = 0xFFF1F1F1.toInt()
+    const val DIM = 0xFFAAAAAA.toInt()
+    const val ACC = 0xFFFF0033.toInt()       // YouTube red: loop on, now playing
+    const val ACC_INK = 0xFFFFFFFF.toInt()
+    const val MARK = 0xFFFF4E45.toInt()      // lighter red: A and B markers once set
+    const val MARK_DARK = 0xFF4A1418.toInt() // dark red: A and B not set yet
+    const val MARK_INK = 0xFFFFFFFF.toInt()
+    const val DANGER = 0xFF3A1A1D.toInt()
 }
 
 /**
