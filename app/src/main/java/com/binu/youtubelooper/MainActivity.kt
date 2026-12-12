@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var favList: LinearLayout
     private lateinit var heartBtn: IconKey
     private lateinit var coverZones: LinearLayout
+    private lateinit var coverPlayIcon: ImageView
     private lateinit var toABig: IconKey
     private lateinit var saveBtn: IconKey
     private lateinit var lockOverlay: FrameLayout
@@ -553,32 +554,35 @@ class MainActivity : ComponentActivity() {
         playerBox.addView(art, FrameLayout.LayoutParams(-1, -1))
         empty = label("Loading…", 17f, Colors.DIM).apply { gravity = Gravity.CENTER }
         playerBox.addView(empty, FrameLayout.LayoutParams(-1, -1))
-        // tap the cover: left = back 10s, middle = play/pause, right = forward 10s
-        fun zone(action: () -> Int?) = FrameLayout(this).apply {
-            val flash = ImageView(this@MainActivity).apply {
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x99000000.toInt()) }
+        // tap the cover: left = back 10s, middle = play/pause, right = forward 10s.
+        // The icons always show, see-through; they brighten for a moment when tapped.
+        fun zone(icon: Int, action: () -> Unit) = FrameLayout(this).apply {
+            val img = ImageView(this@MainActivity).apply {
+                setImageResource(icon)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x66000000) }
                 setPadding(12.dp, 12.dp, 12.dp, 12.dp)
-                alpha = 0f
+                alpha = 0.6f
             }
-            addView(flash, FrameLayout.LayoutParams(60.dp, 60.dp, Gravity.CENTER))
-            foreground = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, android.graphics.drawable.ColorDrawable(0xFFFFFFFF.toInt()))
+            addView(img, FrameLayout.LayoutParams(60.dp, 60.dp, Gravity.CENTER))
+            foreground = RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), null, android.graphics.drawable.ColorDrawable(0xFFFFFFFF.toInt()))
             isClickable = true
+            tag = img
             setOnClickListener {
-                val icon = action() ?: return@setOnClickListener
-                flash.setImageResource(icon)
-                flash.animate().cancel()
-                flash.alpha = 1f
-                flash.scaleX = 0.85f; flash.scaleY = 0.85f
-                flash.animate().scaleX(1f).scaleY(1f).alpha(0f).setStartDelay(250).setDuration(450).start()
+                if (videoId == null) return@setOnClickListener
+                action()
+                img.animate().cancel()
+                img.alpha = 1f
+                img.scaleX = 0.85f; img.scaleY = 0.85f
+                img.animate().scaleX(1f).scaleY(1f).alpha(0.6f).setStartDelay(250).setDuration(450).start()
             }
         }
+        val playZone = zone(R.drawable.ic_play) { togglePlay() }
+        coverPlayIcon = playZone.tag as ImageView
         coverZones = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(zone { if (videoId == null) null else { skip(-10f); R.drawable.ic_rew10 } }, LinearLayout.LayoutParams(0, -1, 1f))
-            addView(zone {
-                if (videoId == null) null else { val was = playing; togglePlay(); if (was) R.drawable.ic_pause else R.drawable.ic_play }
-            }, LinearLayout.LayoutParams(0, -1, 1f))
-            addView(zone { if (videoId == null) null else { skip(10f); R.drawable.ic_ff10 } }, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(zone(R.drawable.ic_rew10) { skip(-10f) }, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(playZone, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(zone(R.drawable.ic_ff10) { skip(10f) }, LinearLayout.LayoutParams(0, -1, 1f))
         }
         playerBox.addView(coverZones, FrameLayout.LayoutParams(-1, -1))
 
@@ -888,6 +892,8 @@ class MainActivity : ComponentActivity() {
         // portrait: the cover is the play/pause + 10s pad, so the big key is "Back to A".
         // landscape: the cover is tiny, so Play/Pause gets its own big key too.
         playBtn.visibility = if (land) View.VISIBLE else View.GONE
+        // tiny cover in landscape: hide the cover icons (the big buttons cover it there)
+        coverZones.visibility = if (land) View.GONE else View.VISIBLE
         listOf(r4, r5).forEach { r -> for (k in 0 until r.childCount) (r.getChildAt(k) as? IconKey)?.compact(land) }
         for (k in 0 until r3.childCount) (r3.getChildAt(k) as? Button)?.apply {
             maxLines = 1
@@ -1712,6 +1718,7 @@ class MainActivity : ComponentActivity() {
 
     private fun refresh() {
         playBtn.icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        coverPlayIcon.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         loopBtn.icon(if (loopOn) R.drawable.ic_loop_on else R.drawable.ic_loop_off)
         loopBtn.bg(if (loopOn) Colors.ACC else Colors.KEY)
         loopBtn.tint(if (loopOn) Colors.ACC_INK else Colors.INK)
