@@ -169,6 +169,7 @@ class MainActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         window.navigationBarColor = Colors.BG
 
+        Fonts.init(this)
         store = LoopStore(this)
         saved = store.all()
         favs = store.favorites()
@@ -246,7 +247,7 @@ class MainActivity : ComponentActivity() {
             stateListAnimator = null
             setTextColor(Colors.INK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = Fonts.bold
             background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), bgShape(color), null)
             minHeight = height.dp
             minimumHeight = height.dp
@@ -267,7 +268,7 @@ class MainActivity : ComponentActivity() {
             this.text = text
             setTextColor(color)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-            if (bold) typeface = Typeface.DEFAULT_BOLD
+            typeface = if (bold) Fonts.bold else Fonts.regular
         }
 
     private fun row(gap: Int, vararg views: View) = LinearLayout(this).apply {
@@ -492,7 +493,7 @@ class MainActivity : ComponentActivity() {
             val on = j == i
             (t.getChildAt(0) as ImageView).imageTintList = ColorStateList.valueOf(if (on) Colors.ACC else Colors.DIM)
             (t.getChildAt(1) as TextView).setTextColor(if (on) Colors.ACC else Colors.DIM)
-            (t.getChildAt(1) as TextView).typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            (t.getChildAt(1) as TextView).typeface = if (on) Fonts.bold else Fonts.regular
         }
         hideKeyboard()
     }
@@ -549,7 +550,7 @@ class MainActivity : ComponentActivity() {
         searchBtn = key("Search songs or paste a link", Colors.PANEL, 64, 18f) { openSearch() }.apply {
             leadIcon(R.drawable.ic_search, Colors.DIM, 24)
             setTextColor(Colors.DIM)
-            typeface = Typeface.DEFAULT
+            typeface = Fonts.regular
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setPadding(18.dp, 0, 18.dp, 0)
             maxLines = 1
@@ -662,7 +663,7 @@ class MainActivity : ComponentActivity() {
         setABtn = key("Set A", Colors.MARK_DARK, size = 24f) { setA() }
         setBBtn = key("Set B", Colors.MARK_DARK, size = 24f) { setB() }
         listOf(setABtn, setBBtn).forEach {
-            it.typeface = Typeface.DEFAULT // spans pick bold letter + regular time
+            it.typeface = Fonts.regular // spans pick bold letter + regular time
             it.includeFontPadding = false
             it.setLineSpacing(0f, 0.95f)
         }
@@ -747,6 +748,7 @@ class MainActivity : ComponentActivity() {
         searchOverlay.addView(box, FrameLayout.LayoutParams(-1, -1))
 
         query = EditText(this).apply {
+            typeface = Fonts.regular
             hint = "Search songs or paste a link"
             setHintTextColor(Colors.DIM)
             setTextColor(Colors.INK)
@@ -1698,6 +1700,7 @@ class MainActivity : ComponentActivity() {
         setABtn.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         val start = (if (isA) a else b) ?: now()
         val input = EditText(this).apply {
+            typeface = Fonts.regular
             setText(fmt(start, true))
             selectAll()
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
@@ -1920,6 +1923,7 @@ class MainActivity : ComponentActivity() {
             addView(sortBtn, LinearLayout.LayoutParams(-2, 48.dp))
         }
         val search = EditText(this).apply {
+            typeface = Fonts.regular
             hint = "Search my songs"
             leadIcon(R.drawable.ic_search, Colors.DIM, 22)
             setHintTextColor(Colors.DIM)
@@ -2052,6 +2056,7 @@ class MainActivity : ComponentActivity() {
     /** Make a playlist; if a song is given, put it in. */
     private fun newPlaylist(song: Pair<String, String>?) {
         val input = EditText(this).apply {
+            typeface = Fonts.regular
             hint = "Playlist name"
             isSingleLine = true
             setPadding(20.dp, 16.dp, 20.dp, 16.dp)
@@ -2082,6 +2087,7 @@ class MainActivity : ComponentActivity() {
             .setItems(arrayOf("Rename", "Delete playlist (songs stay in My songs)")) { _, which ->
                 if (which == 0) {
                     val input = EditText(this).apply {
+            typeface = Fonts.regular
                         setText(p.name); isSingleLine = true
                         setPadding(20.dp, 16.dp, 20.dp, 16.dp)
                     }
@@ -2249,6 +2255,7 @@ class MainActivity : ComponentActivity() {
     /** Give a saved loop your own name (empty = show its times again). */
     private fun renameLoop(l: SavedLoop) {
         val input = EditText(this).apply {
+            typeface = Fonts.regular
             setText(l.name)
             hint = "${fmt(l.a, true)} – ${fmt(l.b, true)}"
             selectAll()
@@ -2598,7 +2605,7 @@ class MainActivity : ComponentActivity() {
     private fun suggestRow(text: String, color: Int = Colors.INK, click: () -> Unit) =
         key(text, Colors.PANEL, 56, 17f, click).apply {
             setTextColor(color)
-            typeface = Typeface.DEFAULT
+            typeface = Fonts.regular
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setPadding(12.dp, 0, 12.dp, 0)
             maxLines = 1

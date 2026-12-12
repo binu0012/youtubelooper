@@ -191,7 +191,7 @@ class LoopBar(context: Context) : View(context) {
     private val chapterText = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Colors.INK
         textSize = 13 * resources.displayMetrics.scaledDensity
-        isFakeBoldText = true
+        typeface = Fonts.bold
     }
 
     private val d = resources.displayMetrics.density
@@ -765,6 +765,19 @@ class CenteredSmallSpan(private val small: Float, private val big: Float) : andr
     }
     override fun updateDrawState(tp: android.text.TextPaint) = apply(tp)
     override fun updateMeasureState(tp: android.text.TextPaint) = apply(tp)
+}
+
+/** App fonts: Source Serif 4, regular and bold. Set up once when the app starts. */
+object Fonts {
+    var regular: android.graphics.Typeface = android.graphics.Typeface.SERIF
+    var bold: android.graphics.Typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
+    fun init(ctx: Context) {
+        try {
+            val family = ctx.resources.getFont(R.font.serif)
+            regular = android.graphics.Typeface.create(family, android.graphics.Typeface.NORMAL)
+            bold = android.graphics.Typeface.create(family, android.graphics.Typeface.BOLD)
+        } catch (e: Exception) { }
+    }
 }
 
 object Colors {
