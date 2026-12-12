@@ -14,7 +14,7 @@ android {
     defaultConfig {
         applicationId = "com.binu.youtubelooper"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 34
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
     }

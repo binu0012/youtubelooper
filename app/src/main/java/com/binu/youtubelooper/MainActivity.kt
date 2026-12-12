@@ -1,6 +1,11 @@
 package com.binu.youtubelooper
 
 import android.content.Intent
+import android.content.res.Configuration
+import android.os.Build
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import androidx.activity.OnBackPressedCallback
 import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
@@ -121,6 +126,16 @@ class MainActivity : ComponentActivity() {
         try { NewPipe.init(OkDownloader()) } catch (e: Exception) { }
 
         setContentView(buildUi())
+        arrange(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    lockOverlay.visibility == View.VISIBLE -> toast("Hold the button to unlock")
+                    searchOverlay.visibility == View.VISIBLE -> closeSearch()
+                    else -> moveTaskToBack(true) // keep the music going
+                }
+            }
+        })
         setupPlayer()
         renderSaved()
         renderFavs()
@@ -159,6 +174,8 @@ class MainActivity : ComponentActivity() {
             background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), bgShape(color), null)
             minHeight = height.dp
             minimumHeight = height.dp
+            minWidth = 0
+            minimumWidth = 0
             setPadding(8.dp, 0, 8.dp, 0)
             setOnClickListener { click() }
             tag = height
@@ -189,70 +206,56 @@ class MainActivity : ComponentActivity() {
         addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height).apply { topMargin = top.dp })
     }
 
-    private fun buildUi(): View {
-        val root = FrameLayout(this).apply { setBackgroundColor(Colors.BG) }
-        scroll = ScrollView(this).apply { isFillViewport = true }
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(12.dp, 12.dp, 12.dp, 32.dp)
+    // Views that get rearranged when the phone rotates
+    private lateinit var root: FrameLayout
+    private lateinit var col: LinearLayout
+    private lateinit var searchBtn: Button
+    private lateinit var searchOverlay: FrameLayout
+    private lateinit var playerBox: FrameLayout
+    private lateinit var titleRow: LinearLayout
+    private lateinit var times: LinearLayout
+    private lateinit var r1: LinearLayout
+    private lateinit var r2: LinearLayout
+    private lateinit var r3: LinearLayout
+    private lateinit var r4: LinearLayout
+    private lateinit var favSection: LinearLayout
+    private lateinit var savedSection: LinearLayout
+    private lateinit var unlockBtn: Button
+    private var landMain: LinearLayout? = null
+    private var landscape = false
+
+    private fun keyRow(gap: Int, vararg views: View) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        views.forEachIndexed { i, v ->
+            addView(v, LinearLayout.LayoutParams(0, -1, 1f).apply { if (i > 0) marginStart = gap.dp })
         }
+    }
+
+    private fun section(title: String, list: LinearLayout) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(label(title, 20f, bold = true))
+        addView(list, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8.dp })
+    }
+
+    private fun buildUi(): View {
+        root = FrameLayout(this).apply { setBackgroundColor(Colors.BG) }
+        scroll = ScrollView(this).apply { isFillViewport = true }
+        col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(col)
         root.addView(scroll)
 
-        // search bar
-        query = EditText(this).apply {
-            hint = "Search songs or paste a link"
-            setHintTextColor(Colors.DIM)
-            setTextColor(Colors.INK)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            isSingleLine = true
-            imeOptions = EditorInfo.IME_ACTION_SEARCH
-            background = bgShape(Colors.PANEL)
-            setPadding(16.dp, 0, 16.dp, 0)
-            tag = 64
-            setOnEditorActionListener { _, action, ev ->
-                if (action == EditorInfo.IME_ACTION_SEARCH || ev?.keyCode == KeyEvent.KEYCODE_ENTER) {
-                    doSearch(); true
-                } else false
-            }
+        // search button on the main screen (opens the search screen)
+        searchBtn = key("🔍  Search songs or paste a link", Colors.PANEL, 64, 18f) { openSearch() }.apply {
+            setTextColor(Colors.DIM)
+            typeface = Typeface.DEFAULT
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setPadding(18.dp, 0, 18.dp, 0)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
-        val go = key("🔍", height = 64, size = 22f) { doSearch() }
-        modeBtn = key("Songs", height = 64, size = 16f) {
-            musicMode = !musicMode
-            modeBtn.text = if (musicMode) "Songs" else "Videos"
-            if (query.text.isNotBlank()) doSearch()
-        }
-        val searchRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(query, LinearLayout.LayoutParams(0, 64.dp, 1f))
-            addView(go, LinearLayout.LayoutParams(64.dp, 64.dp).apply { marginStart = 8.dp })
-            addView(modeBtn, LinearLayout.LayoutParams(88.dp, 64.dp).apply { marginStart = 8.dp })
-        }
-        col.add(searchRow)
-
-        suggest = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = bgShape(Colors.PANEL)
-            setPadding(6.dp, 6.dp, 6.dp, 6.dp)
-            visibility = View.GONE
-        }
-        col.add(suggest, top = 6)
-        query.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
-            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(e: Editable?) {
-                if (!ignoreText && query.hasFocus()) updateSuggestions()
-            }
-        })
-        query.setOnFocusChangeListener { _, focused ->
-            if (focused) updateSuggestions() else suggest.visibility = View.GONE
-        }
-
-        results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        col.add(results, top = 10)
 
         // player
-        val playerBox = FrameLayout(this).apply { background = bgShape(0xFF000000.toInt(), 20); clipToOutline = true }
+        playerBox = FrameLayout(this).apply { background = bgShape(0xFF000000.toInt(), 20); clipToOutline = true }
         playerView = YouTubePlayerView(this)
         playerBox.addView(playerView, FrameLayout.LayoutParams(-1, -1))
         art = ImageView(this).apply {
@@ -263,56 +266,52 @@ class MainActivity : ComponentActivity() {
         playerBox.addView(art, FrameLayout.LayoutParams(-1, -1))
         empty = label("Search for a song to start", 17f, Colors.DIM).apply { gravity = Gravity.CENTER }
         playerBox.addView(empty, FrameLayout.LayoutParams(-1, -1))
-        val w = resources.displayMetrics.widthPixels - 24.dp
-        col.add(playerBox, top = 12, height = (w * 9 / 16).coerceAtMost(420.dp))
 
         nowText = label("", 17f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-        heartBtn = key("♡", Colors.PANEL, 64, 26f) { toggleFav() }
-        col.add(LinearLayout(this).apply {
+        heartBtn = key("♡", Colors.PANEL, 56, 26f) { toggleFav() }
+        titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(nowText, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(heartBtn, LinearLayout.LayoutParams(72.dp, 64.dp).apply { marginStart = 8.dp })
-        }, top = 8)
+            addView(heartBtn, LinearLayout.LayoutParams(72.dp, -1).apply { marginStart = 8.dp })
+        }
 
         bar = LoopBar(this).apply { onSeek = { seek(it) } }
-        col.add(bar, top = 10, height = 56.dp)
 
         curText = label("0:00.0", 18f)
-        abText = label("", 18f, Colors.MARK, bold = true).apply { gravity = Gravity.CENTER }
+        abText = label("", 18f, Colors.MARK, bold = true).apply { gravity = Gravity.CENTER; maxLines = 1 }
         durText = label("0:00", 18f).apply { gravity = Gravity.END }
-        val times = LinearLayout(this).apply {
+        times = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(curText, LinearLayout.LayoutParams(0, -2, 1f))
             addView(abText, LinearLayout.LayoutParams(0, -2, 2f))
             addView(durText, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        col.add(times, top = 4)
 
         // big keys
-        playBtn = key("▶ Play", height = 96, size = 26f) { togglePlay() }
-        loopBtn = key("Loop off", height = 96, size = 24f) { toggleLoop() }
-        col.add(row(12, playBtn, loopBtn), top = 14)
-        setABtn = key("Set A", Colors.MARK_DARK, 84, 24f) { setA() }
-        setBBtn = key("Set B", Colors.MARK_DARK, 84, 24f) { setB() }
-        col.add(row(12, setABtn, setBBtn), top = 12)
-        col.add(row(8,
-            key("A −½s", height = 60, size = 16f) { nudge(true, -0.5f) },
-            key("A +½s", height = 60, size = 16f) { nudge(true, 0.5f) },
-            key("B −½s", height = 60, size = 16f) { nudge(false, -0.5f) },
-            key("B +½s", height = 60, size = 16f) { nudge(false, 0.5f) }), top = 10)
-        col.add(row(10,
-            key("⏮ To A", height = 64) { seek(a ?: 0f) },
-            key("★ Save", height = 64) { saveLoop() },
-            key("🔒 Lock", height = 64) { lockOverlay.visibility = View.VISIBLE; hideKeyboard() }), top = 12)
+        playBtn = key("▶ Play", size = 26f) { togglePlay() }
+        loopBtn = key("Loop off", size = 24f) { toggleLoop() }
+        r1 = keyRow(12, playBtn, loopBtn)
+        setABtn = key("Set A", Colors.MARK_DARK, size = 24f) { setA() }
+        setBBtn = key("Set B", Colors.MARK_DARK, size = 24f) { setB() }
+        r2 = keyRow(12, setABtn, setBBtn)
+        r3 = keyRow(8,
+            key("A −½s", size = 16f) { nudge(true, -0.5f) },
+            key("A +½s", size = 16f) { nudge(true, 0.5f) },
+            key("B −½s", size = 16f) { nudge(false, -0.5f) },
+            key("B +½s", size = 16f) { nudge(false, 0.5f) })
+        r4 = keyRow(10,
+            key("⏮ To A") { seek(a ?: 0f) },
+            key("★ Save") { saveLoop() },
+            key("🔒 Lock") { lockOverlay.visibility = View.VISIBLE; hideKeyboard() })
 
-        col.add(label("Favorites", 20f, bold = true), top = 26)
         favList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.add(favList, top = 8)
-
-        col.add(label("Saved loops", 20f, bold = true), top = 26)
+        favSection = section("Favorites", favList)
         savedList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.add(savedList, top = 8)
+        savedSection = section("Saved loops", savedList)
+
+        buildSearchOverlay()
+        root.addView(searchOverlay, FrameLayout.LayoutParams(-1, -1))
 
         // splash lock
         lockOverlay = FrameLayout(this).apply {
@@ -320,13 +319,205 @@ class MainActivity : ComponentActivity() {
             isClickable = true
             visibility = View.GONE
         }
-        val unlock = key("Locked · hold to unlock", Colors.PANEL, 110, 22f) { toast("Hold the button to unlock") }
-        unlock.setOnLongClickListener { lockOverlay.visibility = View.GONE; true }
-        lockOverlay.addView(unlock, FrameLayout.LayoutParams(-1, 110.dp, Gravity.BOTTOM).apply {
-            setMargins(24.dp, 0, 24.dp, 48.dp)
-        })
+        unlockBtn = key("Locked · hold to unlock", Colors.PANEL, 100, 22f) { toast("Hold the button to unlock") }
+        unlockBtn.setOnLongClickListener { lockOverlay.visibility = View.GONE; true }
+        lockOverlay.addView(unlockBtn)
         root.addView(lockOverlay, FrameLayout.LayoutParams(-1, -1))
+
+        // keep the landscape layout exactly one screen tall
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val m = landMain ?: return@addOnLayoutChangeListener
+            if (searchOverlay.visibility == View.VISIBLE) return@addOnLayoutChangeListener
+            val h = root.height - col.paddingTop - col.paddingBottom
+            if (h > 0 && m.layoutParams.height != h) {
+                m.layoutParams.height = h
+                root.post { m.requestLayout() }
+            }
+        }
         return root
+    }
+
+    private fun buildSearchOverlay() {
+        searchOverlay = FrameLayout(this).apply {
+            setBackgroundColor(Colors.BG)
+            isClickable = true
+            visibility = View.GONE
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12.dp, 12.dp, 12.dp, 0)
+        }
+        searchOverlay.addView(box, FrameLayout.LayoutParams(-1, -1))
+
+        query = EditText(this).apply {
+            hint = "Search songs or paste a link"
+            setHintTextColor(Colors.DIM)
+            setTextColor(Colors.INK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            isSingleLine = true
+            // keep the app visible above the keyboard in landscape
+            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+            background = bgShape(Colors.PANEL)
+            setPadding(16.dp, 0, 16.dp, 0)
+            setOnEditorActionListener { _, action, ev ->
+                if (action == EditorInfo.IME_ACTION_SEARCH || ev?.keyCode == KeyEvent.KEYCODE_ENTER) {
+                    doSearch(); true
+                } else false
+            }
+        }
+        val back = key("←", size = 24f) { closeSearch() }
+        val go = key("🔍", size = 22f) { doSearch() }
+        modeBtn = key(if (musicMode) "Songs" else "Videos", size = 16f) {
+            musicMode = !musicMode
+            modeBtn.text = if (musicMode) "Songs" else "Videos"
+            if (query.text.isNotBlank()) doSearch()
+        }
+        box.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(back, LinearLayout.LayoutParams(64.dp, 64.dp))
+            addView(query, LinearLayout.LayoutParams(0, 64.dp, 1f).apply { marginStart = 8.dp })
+            addView(go, LinearLayout.LayoutParams(64.dp, 64.dp).apply { marginStart = 8.dp })
+            addView(modeBtn, LinearLayout.LayoutParams(88.dp, 64.dp).apply { marginStart = 8.dp })
+        }, LinearLayout.LayoutParams(-1, 64.dp))
+
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 8.dp, 0, 24.dp)
+        }
+        suggest = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = bgShape(Colors.PANEL)
+            setPadding(6.dp, 6.dp, 6.dp, 6.dp)
+            visibility = View.GONE
+        }
+        results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        list.add(suggest)
+        list.add(results, top = 8)
+        box.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        query.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: Editable?) {
+                if (!ignoreText && query.hasFocus()) updateSuggestions()
+            }
+        })
+        query.setOnFocusChangeListener { _, focused ->
+            if (focused) {
+                updateSuggestions()
+            }
+        }
+        query.setOnClickListener { if (suggest.visibility != View.VISIBLE) updateSuggestions() }
+    }
+
+    private fun openSearch() {
+        searchOverlay.visibility = View.VISIBLE
+        query.requestFocus()
+        query.selectAll()
+        updateSuggestions()
+        query.post {
+            getSystemService(InputMethodManager::class.java)?.showSoftInput(query, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    private fun closeSearch() {
+        hideKeyboard()
+        searchOverlay.visibility = View.GONE
+        root.requestLayout()
+    }
+
+    /** Sets a row's buttons to a fixed height (portrait) or to fill the row (landscape). */
+    private fun sizeRow(row: LinearLayout, heightDp: Int?) {
+        for (i in 0 until row.childCount) {
+            val b = row.getChildAt(i)
+            val h = heightDp?.dp ?: 0
+            b.minimumHeight = h
+            (b as? Button)?.minHeight = h
+            b.layoutParams = (b.layoutParams as LinearLayout.LayoutParams).apply { height = -1 }
+        }
+    }
+
+    private fun detach(vararg v: View) = v.forEach { (it.parent as? ViewGroup)?.removeView(it) }
+
+    private fun arrange(land: Boolean) {
+        landscape = land
+        detach(searchBtn, playerBox, titleRow, bar, times, r1, r2, r3, r4, favSection, savedSection)
+        col.removeAllViews()
+        landMain = null
+        setImmersive(land)
+        val unlockW = minOf(resources.displayMetrics.widthPixels - 48.dp, 520.dp)
+        unlockBtn.layoutParams = FrameLayout.LayoutParams(unlockW, 100.dp, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            .apply { bottomMargin = if (land) 24.dp else 48.dp }
+
+        if (!land) {
+            col.setPadding(12.dp, 12.dp, 12.dp, 32.dp)
+            val w = resources.displayMetrics.widthPixels - 24.dp
+            col.add(searchBtn, height = 64.dp)
+            col.add(playerBox, top = 12, height = (w * 9 / 16).coerceAtMost(420.dp))
+            col.add(titleRow, top = 8, height = 56.dp)
+            col.add(bar, top = 10, height = 56.dp)
+            col.add(times, top = 4)
+            listOf(r1 to 96, r2 to 84, r3 to 60, r4 to 64).forEachIndexed { i, (r, h) ->
+                sizeRow(r, h)
+                col.add(r, top = if (i == 0) 14 else 10, height = h.dp)
+            }
+            col.add(favSection, top = 26)
+            col.add(savedSection, top = 26)
+        } else {
+            col.setPadding(16.dp, 10.dp, 16.dp, 10.dp)
+            val left = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(searchBtn, LinearLayout.LayoutParams(-1, 52.dp))
+                addView(playerBox, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 8.dp })
+                addView(titleRow, LinearLayout.LayoutParams(-1, 52.dp).apply { topMargin = 6.dp })
+                addView(bar, LinearLayout.LayoutParams(-1, 44.dp).apply { topMargin = 6.dp })
+                addView(times, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 2.dp })
+            }
+            val right = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                listOf(r1 to 1.3f, r2 to 1.1f, r3 to 0.75f, r4 to 0.85f).forEachIndexed { i, (r, wt) ->
+                    sizeRow(r, null)
+                    addView(r, LinearLayout.LayoutParams(-1, 0, wt).apply { if (i > 0) topMargin = 10.dp })
+                }
+            }
+            val main = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(left, LinearLayout.LayoutParams(0, -1, 1f))
+                addView(right, LinearLayout.LayoutParams(0, -1, 1.15f).apply { marginStart = 16.dp })
+            }
+            val h = (if (root.height > 0) root.height else resources.displayMetrics.heightPixels) - 20.dp
+            col.add(main, height = h)
+            landMain = main
+            col.add(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(favSection, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(savedSection, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 16.dp })
+            }, top = 24)
+        }
+        scroll.scrollTo(0, 0)
+    }
+
+    private fun setImmersive(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val c = window.insetsController ?: return
+            if (on) {
+                c.hide(WindowInsets.Type.systemBars())
+                c.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                c.show(WindowInsets.Type.systemBars())
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (on) {
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            } else 0
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val land = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (land != landscape) arrange(land)
     }
 
     // ---------- player ----------
@@ -466,7 +657,7 @@ class MainActivity : ComponentActivity() {
         art.visibility = View.GONE
         empty.text = "Loading…"
         empty.visibility = View.VISIBLE
-        results.visibility = View.GONE
+        closeSearch()
         refresh()
         scroll.smoothScrollTo(0, 0)
         io.execute {
@@ -839,7 +1030,6 @@ class MainActivity : ComponentActivity() {
             results.add(item, top = if (i == 0) 0 else 8)
             r.thumb?.let { url -> loadThumb(url, img) }
         }
-        results.add(key("Close results", Colors.PANEL, 56, 16f) { results.visibility = View.GONE }, top = 8)
         results.visibility = View.VISIBLE
     }
 
