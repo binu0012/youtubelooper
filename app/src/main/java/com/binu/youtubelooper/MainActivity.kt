@@ -2169,6 +2169,11 @@ class MainActivity : ComponentActivity() {
                     background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), bgShape(Colors.MARK_DARK), null)
                     isClickable = true
                     setOnClickListener { load(l.id, l.title.ifBlank { f.title }, l.a, l.b) }
+                    setOnLongClickListener { v ->
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                        showLoopActions(v, { renameLoop(l) }, { deleteLoop(l) })
+                        true
+                    }
                     addView(label(loopLabel(l), 18f, bold = true).apply {
                         leadIcon(R.drawable.ic_loop_on, Colors.INK, 22)   // same colour as the text
                         maxLines = 2
@@ -2206,34 +2211,76 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Small floating red trash button above a view. */
-    private fun showDeletePopup(anchor: View, onDelete: () -> Unit) {
+    /** Floating round buttons above a loop: pencil (rename) and red trash (delete). */
+    private fun showLoopActions(anchor: View, onRename: () -> Unit, onDelete: () -> Unit) {
         val size = 64.dp
+        val gap = 14.dp
         lateinit var pw: android.widget.PopupWindow
-        val btn = FrameLayout(this).apply {
+        fun round(color: Int, icon: Int, click: () -> Unit) = FrameLayout(this).apply {
             background = RippleDrawable(
                 ColorStateList.valueOf(0x55FFFFFF),
-                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Colors.RED) },
+                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) },
                 null
             )
             elevation = 8.dp.toFloat()
             isClickable = true
-            setOnClickListener { pw.dismiss(); onDelete() }
-            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_trash) },
-                FrameLayout.LayoutParams(34.dp, 34.dp, Gravity.CENTER))
+            setOnClickListener { pw.dismiss(); click() }
+            addView(ImageView(this@MainActivity).apply { setImageResource(icon) },
+                FrameLayout.LayoutParams(32.dp, 32.dp, Gravity.CENTER))
         }
-        val box = FrameLayout(this).apply {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             setPadding(8.dp, 8.dp, 8.dp, 8.dp)
-            addView(btn, FrameLayout.LayoutParams(size, size))
+            addView(round(Colors.CARD_ON, R.drawable.ic_edit, onRename), LinearLayout.LayoutParams(size, size))
+            addView(round(Colors.RED, R.drawable.ic_trash, onDelete), LinearLayout.LayoutParams(size, size).apply { marginStart = gap })
         }
-        pw = android.widget.PopupWindow(box, size + 16.dp, size + 16.dp, true).apply {
+        val w = size * 2 + gap + 16.dp
+        val h = size + 16.dp
+        pw = android.widget.PopupWindow(box, w, h, true).apply {
             isOutsideTouchable = true
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
             elevation = 8.dp.toFloat()
         }
-        // centered above the loop
-        val xOff = (anchor.width - (size + 16.dp)) / 2
-        pw.showAsDropDown(anchor, xOff, -(anchor.height + size + 16.dp))
-        ui.postDelayed({ if (pw.isShowing) pw.dismiss() }, 5000)
+        pw.showAsDropDown(anchor, (anchor.width - w) / 2, -(anchor.height + h))
+        ui.postDelayed({ if (pw.isShowing) pw.dismiss() }, 6000)
+    }
+
+    /** Give a saved loop your own name (empty = show its times again). */
+    private fun renameLoop(l: SavedLoop) {
+        val input = EditText(this).apply {
+            setText(l.name)
+            hint = "${fmt(l.a, true)} – ${fmt(l.b, true)}"
+            selectAll()
+            isSingleLine = true
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setPadding(20.dp, 18.dp, 20.dp, 18.dp)
+        }
+        val d = dialog()
+            .setTitle("Rename loop")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val i = saved.indexOf(l)
+                if (i >= 0) {
+                    saved[i] = l.copy(name = input.text.toString().trim())
+                    store.save(saved)
+                    renderFavs(); refresh()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .create()
+        d.setOnShowListener {
+            input.requestFocus()
+            d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        }
+        d.show()
+    }
+
+    private fun deleteLoop(l: SavedLoop) {
+        saved.remove(l)
+        store.save(saved)
+        renderFavs()
+        refresh()
+        toast("Loop deleted")
     }
 
     private var bubble: android.widget.PopupWindow? = null
@@ -2327,16 +2374,10 @@ class MainActivity : ComponentActivity() {
                 maxWidth = 280.dp
                 leadIcon(R.drawable.ic_loop_on, if (active) Colors.MARK_INK else Colors.INK, 20)   // same colour as the text
             }
-            // hold a loop: a red trash button pops up above it; tap it to delete
+            // hold a loop: pencil (rename) and trash (delete) pop up above it
             chip.setOnLongClickListener {
                 chip.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                showDeletePopup(chip) {
-                    saved.remove(l)
-                    store.save(saved)
-                    renderFavs()
-                    refresh()
-                    toast("Loop deleted")
-                }
+                showLoopActions(chip, { renameLoop(l) }, { deleteLoop(l) })
                 true
             }
             loopChips.addView(chip, LinearLayout.LayoutParams(-2, -1).apply { if (i > 0 || hasChapters) marginStart = 10.dp })
