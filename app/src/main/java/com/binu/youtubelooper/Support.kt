@@ -197,8 +197,10 @@ class LoopBar(context: Context) : View(context) {
     private val d = resources.displayMetrics.density
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Colors.PANEL }
     private val played = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55FF0033 }
-    private val zone = Paint().apply { color = 0x45D9BC6A }
-    private val edge = Paint().apply { color = Colors.MARK }
+    /** Loop on: A/B markers in gold. Set but not looping: white. */
+    var looping = false
+    private val zone = Paint()
+    private val edge = Paint()
     private val head = Paint().apply { color = Colors.RED }
     private val r = RectF()
 
@@ -215,6 +217,8 @@ class LoopBar(context: Context) : View(context) {
         c.drawRect(0f, 0f, x(position), h, played)
         val aa = a
         val bb = b
+        edge.color = if (looping) Colors.MARK else Colors.INK
+        zone.color = if (looping) 0x45D9BC6A else 0x33FFFFFF
         if (aa != null) c.drawRect(x(aa) - 2 * d, 0f, x(aa) + 2 * d, h, edge)
         if (aa != null && bb != null && bb > aa) {
             c.drawRect(x(aa), 0f, x(bb), h, zone)

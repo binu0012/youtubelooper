@@ -1804,12 +1804,19 @@ class MainActivity : ComponentActivity() {
         if (!playing && !coverIconsShown) showCoverIcons()
         else if (playing && coverIconsShown) scheduleHideCoverIcons()
         loopBtn.icon(if (loopOn) R.drawable.ic_loop_on else R.drawable.ic_loop_off)
-        loopBtn.bg(if (loopOn) Colors.ACC else Colors.KEY)
-        loopBtn.tint(if (loopOn) Colors.ACC_INK else Colors.INK)
+        // Loop on = gold
+        loopBtn.bg(if (loopOn) Colors.MARK else Colors.KEY)
+        loopBtn.tint(if (loopOn) Colors.MARK_INK else Colors.INK)
         setABtn.text = abLabel("A", a)
         setBBtn.text = abLabel("B", b)
-        if (a != null) setABtn.recolor(Colors.MARK, Colors.MARK_INK) else setABtn.recolor(Colors.MARK_DARK)
-        if (b != null) setBBtn.recolor(Colors.MARK, Colors.MARK_INK) else setBBtn.recolor(Colors.MARK_DARK)
+        // A/B: grey until set, white once set, gold while the loop is on
+        fun abColor(set: Boolean) = when {
+            !set -> Colors.KEY to Colors.INK
+            loopOn -> Colors.MARK to Colors.MARK_INK
+            else -> Colors.ACC to Colors.ACC_INK
+        }
+        abColor(a != null).let { (bg, ink) -> setABtn.recolor(bg, ink) }
+        abColor(b != null).let { (bg, ink) -> setBBtn.recolor(bg, ink) }
         abText.text = if (a == null && b == null) "" else "A ${a?.let { fmt(it, true) } ?: "–"}  B ${b?.let { fmt(it, true) } ?: "–"}"
         durText.text = if (dur > 0) fmt(dur, false) else ""
         nowText.text = title
@@ -1857,6 +1864,7 @@ class MainActivity : ComponentActivity() {
         bar.chapters = chapters
         bar.a = a
         bar.b = b
+        bar.looping = loopOn
         bar.invalidate()
     }
 
