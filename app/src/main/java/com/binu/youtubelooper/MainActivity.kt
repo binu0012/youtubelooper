@@ -1390,7 +1390,8 @@ class MainActivity : ComponentActivity() {
             favList.addView(label("Tap ♡ next to a song, or save a loop, to add it here.", 16f, Colors.DIM))
             return
         }
-        favs.forEachIndexed { i, f ->
+        // the song that's playing goes to the top
+        favs.sortedByDescending { it.id == videoId }.forEachIndexed { i, f ->
             val loops = saved.filter { it.id == f.id }.sortedWith(compareBy({ it.a }, { it.b }))
             val playing = f.id == videoId
             val expanded = loops.isNotEmpty() && expandedId == f.id
@@ -1446,12 +1447,13 @@ class MainActivity : ComponentActivity() {
 
     private fun renderRecent() {
         recentList.removeAllViews()
-        recent.take(8).forEachIndexed { i, r ->
-            val card = songCard(r.title.ifBlank { r.id }, null, r.id == videoId, thumbId = r.id) {
-                if (r.id != videoId) load(r.id, r.title)
-            }
+        // skip the song that's playing now; it's already on screen
+        val list = recent.filter { it.id != videoId }.take(8)
+        list.forEachIndexed { i, r ->
+            val card = songCard(r.title.ifBlank { r.id }, null, false, thumbId = r.id) { load(r.id, r.title) }
             recentList.add(card, top = if (i == 0) 0 else 10)
         }
+        recentSection.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private fun loopLabel(l: SavedLoop) =
@@ -1510,8 +1512,10 @@ class MainActivity : ComponentActivity() {
                     http.newCall(req).execute().use { r -> r.body?.byteStream()?.let { BitmapFactory.decodeStream(it) } }
                 }
                 if (bmp != null) {
-                    thumbCache.put(id, bmp)
-                    ui.post { if (iv.tag == id) iv.setImageBitmap(bmp) }
+                    // keep covers small in memory
+                    val small = if (bmp.width > 480) android.graphics.Bitmap.createScaledBitmap(bmp, 480, bmp.height * 480 / bmp.width, true) else bmp
+                    thumbCache.put(id, small)
+                    ui.post { if (iv.tag == id) iv.setImageBitmap(small) }
                 }
             } catch (e: Exception) { }
         }
@@ -1530,7 +1534,13 @@ class MainActivity : ComponentActivity() {
             isFocusable = true
             setOnClickListener { click() }
         }
-        val img = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        // the cover never sets the card's height (big offline covers made giant cards)
+        val img = object : ImageView(this) {
+            override fun onMeasure(w: Int, h: Int) {
+                if (View.MeasureSpec.getMode(h) == View.MeasureSpec.EXACTLY) super.onMeasure(w, h)
+                else setMeasuredDimension(View.MeasureSpec.getSize(w), 0)
+            }
+        }.apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         card.addView(img, FrameLayout.LayoutParams(160.dp, -1, Gravity.START))
         thumbInto(thumbId, img)
         val rgb = base and 0x00FFFFFF
