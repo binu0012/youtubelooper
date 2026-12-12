@@ -59,7 +59,7 @@ data class Chapter(val title: String, val start: Float)
 
 data class Favorite(val id: String, val title: String)
 
-data class SavedLoop(val id: String, val title: String, val a: Float, val b: Float)
+data class SavedLoop(val id: String, val title: String, val a: Float, val b: Float, val name: String = "")
 
 /** Saved loops, kept on the phone. */
 class LoopStore(context: Context) {
@@ -69,7 +69,7 @@ class LoopStore(context: Context) {
         val arr = JSONArray(prefs.getString("saved", "[]"))
         MutableList(arr.length()) { i ->
             val o = arr.getJSONObject(i)
-            SavedLoop(o.getString("id"), o.optString("title"), o.getDouble("a").toFloat(), o.getDouble("b").toFloat())
+            SavedLoop(o.getString("id"), o.optString("title"), o.getDouble("a").toFloat(), o.getDouble("b").toFloat(), o.optString("name"))
         }
     } catch (e: Exception) {
         mutableListOf()
@@ -120,7 +120,7 @@ class LoopStore(context: Context) {
 
     fun save(list: List<SavedLoop>) {
         val arr = JSONArray()
-        list.forEach { arr.put(JSONObject().put("id", it.id).put("title", it.title).put("a", it.a.toDouble()).put("b", it.b.toDouble())) }
+        list.forEach { arr.put(JSONObject().put("id", it.id).put("title", it.title).put("a", it.a.toDouble()).put("b", it.b.toDouble()).put("name", it.name)) }
         prefs.edit().putString("saved", arr.toString()).apply()
     }
 }

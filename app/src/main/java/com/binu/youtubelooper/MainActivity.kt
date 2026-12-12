@@ -138,6 +138,7 @@ class MainActivity : ComponentActivity() {
                 when {
                     lockOverlay.visibility == View.VISIBLE -> toast("Hold the button to unlock")
                     searchOverlay.visibility == View.VISIBLE -> closeSearch()
+                    chaptersOverlay.visibility == View.VISIBLE -> chaptersOverlay.visibility = View.GONE
                     else -> moveTaskToBack(true) // keep the music going
                 }
             }
@@ -370,6 +371,8 @@ class MainActivity : ComponentActivity() {
 
         buildSearchOverlay()
         root.addView(searchOverlay, FrameLayout.LayoutParams(-1, -1))
+        buildChaptersOverlay()
+        root.addView(chaptersOverlay, FrameLayout.LayoutParams(-1, -1))
 
         // splash lock
         lockOverlay = FrameLayout(this).apply {
@@ -466,6 +469,65 @@ class MainActivity : ComponentActivity() {
             }
         }
         query.setOnClickListener { if (suggest.visibility != View.VISIBLE) updateSuggestions() }
+    }
+
+    private lateinit var chaptersOverlay: FrameLayout
+    private lateinit var chapterRows: LinearLayout
+    private lateinit var chapterScroll: ScrollView
+
+    private fun buildChaptersOverlay() {
+        chaptersOverlay = FrameLayout(this).apply {
+            setBackgroundColor(Colors.BG)
+            isClickable = true
+            visibility = View.GONE
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12.dp, 12.dp, 12.dp, 0)
+        }
+        chaptersOverlay.addView(box, FrameLayout.LayoutParams(-1, -1))
+        box.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(key("←", size = 24f) { chaptersOverlay.visibility = View.GONE }, LinearLayout.LayoutParams(64.dp, 64.dp))
+            addView(label("Chapters", 22f, bold = true), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 16.dp })
+        }, LinearLayout.LayoutParams(-1, 64.dp))
+        chapterRows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 12.dp, 0, 24.dp)
+        }
+        chapterScroll = ScrollView(this).apply { addView(chapterRows) }
+        box.addView(chapterScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    /** Big list of chapters: tap to jump there, 🔁 to loop that chapter. */
+    private fun openChapters() {
+        chapterRows.removeAllViews()
+        val t = now()
+        val currentIdx = chapters.indexOfLast { it.start <= t }
+        var currentView: View? = null
+        chapters.forEachIndexed { i, ch ->
+            val end = if (i + 1 < chapters.size) chapters[i + 1].start else dur
+            val cur = i == currentIdx
+            val card = songCard(ch.title.ifBlank { "Chapter ${i + 1}" }, "${fmt(ch.start, false)} – ${fmt(end, false)}", cur) {
+                seek(ch.start)
+                if (!playing) togglePlay()
+                chaptersOverlay.visibility = View.GONE
+            }
+            val loopBtn = key("🔁", Colors.MARK_DARK, 64, 22f) {
+                chaptersOverlay.visibility = View.GONE
+                loopChapter(i)
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(card, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(loopBtn, LinearLayout.LayoutParams(80.dp, -1).apply { marginStart = 8.dp })
+            }
+            chapterRows.add(row, top = if (i == 0) 0 else 10)
+            if (cur) currentView = row
+        }
+        chaptersOverlay.visibility = View.VISIBLE
+        currentView?.let { v -> chapterScroll.post { chapterScroll.scrollTo(0, (v.top - 80.dp).coerceAtLeast(0)) } }
     }
 
     private fun openSearch() {
@@ -887,7 +949,8 @@ class MainActivity : ComponentActivity() {
         val aa = a
         val bb = b
         if (id == null || aa == null || bb == null) { toast("Set A and B first"); return }
-        saved.add(0, SavedLoop(id, title, aa, bb))
+        val chapterName = chapterFor(aa, bb)?.title ?: ""
+        saved.add(0, SavedLoop(id, title, aa, bb, chapterName))
         store.save(saved)
         val wasFav = favs.any { it.id == id }
         addSong(id, title)
@@ -1006,7 +1069,7 @@ class MainActivity : ComponentActivity() {
             }, top = if (i == 0) 0 else 14)
 
             if (expanded) loops.forEachIndexed { j, l ->
-                val play = key("🔁  ${fmt(l.a, true)} to ${fmt(l.b, true)}", Colors.MARK_DARK, 60, 18f) {
+                val play = key("🔁  ${loopLabel(l)}", Colors.MARK_DARK, 60, 18f) {
                     load(l.id, l.title.ifBlank { f.title }, l.a, l.b)
                 }.apply {
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -1040,18 +1103,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun loopLabel(l: SavedLoop) =
+        l.name.ifBlank { "${fmt(l.a, true)} – ${fmt(l.b, true)}" }
+
+    /** The chapter that exactly matches A to B, if any. */
+    private fun chapterFor(aa: Float, bb: Float): Chapter? = chapters.indices.firstOrNull { i ->
+        val end = if (i + 1 < chapters.size) chapters[i + 1].start else dur
+        abs(chapters[i].start - aa) < 0.15f && abs(end - bb) < 0.15f
+    }?.let { chapters[it] }
+
     /** Chips for the playing song's saved loops. Tap one to loop it right away. */
     private fun renderLoopChips() {
         val id = videoId
         val loops = if (id == null) emptyList() else saved.filter { it.id == id }.sortedWith(compareBy({ it.a }, { it.b }))
-        val k = "$id|${loops.joinToString { "${it.a}-${it.b}" }}|$a|$b|$loopOn"
+        val k = "$id|${loops.joinToString { "${it.a}-${it.b}-${it.name}" }}|$a|$b|$loopOn|${chapters.size}"
         if (k == chipKey) return
         chipKey = k
         loopChips.removeAllViews()
-        loopStrip.visibility = if (loops.isEmpty()) View.GONE else View.VISIBLE
+        val hasChapters = chapters.size > 1
+        loopStrip.visibility = if (loops.isEmpty() && !hasChapters) View.GONE else View.VISIBLE
+        if (hasChapters) {
+            loopChips.addView(key("☰ Chapters", Colors.KEY, 48, 17f) { openChapters() }.apply {
+                setPadding(18.dp, 0, 18.dp, 0)
+            }, LinearLayout.LayoutParams(-2, -1))
+        }
         loops.forEachIndexed { i, l ->
             val active = loopOn && a == l.a && b == l.b
-            val chip = key("🔁 ${fmt(l.a, true)} – ${fmt(l.b, true)}", if (active) Colors.ACC else Colors.MARK_DARK, 48, 17f) {
+            val chip = key("🔁 ${loopLabel(l)}", if (active) Colors.ACC else Colors.MARK_DARK, 48, 17f) {
                 a = l.a
                 b = l.b
                 loopOn = true
@@ -1062,7 +1140,7 @@ class MainActivity : ComponentActivity() {
                 setPadding(18.dp, 0, 18.dp, 0)
                 if (active) setTextColor(Colors.ACC_INK)
             }
-            loopChips.addView(chip, LinearLayout.LayoutParams(-2, -1).apply { if (i > 0) marginStart = 10.dp })
+            loopChips.addView(chip, LinearLayout.LayoutParams(-2, -1).apply { if (i > 0 || hasChapters) marginStart = 10.dp })
         }
     }
 
