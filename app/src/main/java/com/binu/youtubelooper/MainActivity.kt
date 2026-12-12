@@ -444,7 +444,7 @@ class MainActivity : ComponentActivity() {
         detach(searchBtn, playerBox, titleRow, bar, times, r1, r2, r3, r4, favSection, savedSection)
         col.removeAllViews()
         landMain = null
-        setImmersive(land)
+        hideBars(land)
         val unlockW = minOf(resources.displayMetrics.widthPixels - 48.dp, 520.dp)
         unlockBtn.layoutParams = FrameLayout.LayoutParams(unlockW, 100.dp, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             .apply { bottomMargin = if (land) 24.dp else 48.dp }
@@ -497,7 +497,7 @@ class MainActivity : ComponentActivity() {
         scroll.scrollTo(0, 0)
     }
 
-    private fun setImmersive(on: Boolean) {
+    private fun hideBars(on: Boolean) {
         if (Build.VERSION.SDK_INT >= 30) {
             val c = window.insetsController ?: return
             if (on) {
