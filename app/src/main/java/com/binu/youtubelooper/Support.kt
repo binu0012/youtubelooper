@@ -295,7 +295,7 @@ class LoopGlowView(context: Context) : View(context) {
     private var level = 0f
     private var introStart = 0L
     private var lastFrame = 0L
-    private val flySecs = 1.8f      // the dragon's one lap
+    private val flySecs = 1.1f      // the phoenix's one lap
     private val fadeSecs = 0.6f     // dragon fades as the steady glow takes over
     private val rect = RectF()
     private val m = android.graphics.Matrix()
@@ -322,7 +322,7 @@ class LoopGlowView(context: Context) : View(context) {
     private val hot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private var burst = false
     private val startFrac = 0.1f
-    private val exitSecs = 0.85f
+    private val exitSecs = 0.75f
 
     /** The part of the border from where the phoenix began to fraction [to] of a lap. */
     private fun segment(toFrac: Float, fromFrac: Float = 0f): android.graphics.Path {
@@ -369,6 +369,67 @@ class LoopGlowView(context: Context) : View(context) {
     private fun dot(c: Canvas, x: Float, y: Float, r: Float, u: Float, a: Float) {
         fire.color = flameColor(u, a * 0.25f); c.drawCircle(x, y, r * 1.8f, fire)
         fire.color = flameColor(u, a); c.drawCircle(x, y, r, fire)
+    }
+
+    /** The phoenix seen from the front, wings spread, as if flying straight at you. */
+    private fun drawPhoenixFront(c: Canvas, cx: Float, cy: Float, u: Float, t: Float, a: Float) {
+        if (a <= 0f) return
+        val flap = kotlin.math.sin(t * 16f) * 22f
+        // tail feathers hanging below, fanned
+        for (j in 0 until 5) {
+            val ang = Math.toRadians(90.0 + (j - 2) * 15.0)
+            for (q in 1..10) {
+                val g = q / 10f
+                val len = 44f * g
+                val wob = kotlin.math.sin(g * 8f - t * 14f + j) * 3f * g
+                val x = cx + (kotlin.math.cos(ang).toFloat() * len + wob) * u
+                val y = cy + (12f + kotlin.math.sin(ang).toFloat() * len) * u
+                dot(c, x, y, (4f - g * 2.6f) * u, 0.2f + g * 0.75f, (1f - g * 0.6f) * a)
+            }
+        }
+        // wings spread left and right, beating up and down
+        for (side in intArrayOf(-1, 1)) {
+            for (j in 0 until 7) {
+                val deg = (-30.0 + j * 13.0 + flap)
+                val ang = Math.toRadians(deg)
+                val len = 46f - j * 2.5f
+                for (q in 1..10) {
+                    val g = q / 10f
+                    val x = cx + side * (7f + kotlin.math.cos(ang).toFloat() * len * g) * u
+                    val y = cy + (-4f + kotlin.math.sin(ang).toFloat() * len * g) * u
+                    dot(c, x, y, (5.2f - g * 3.8f) * u, 0.12f + g * 0.78f, (1f - g * 0.5f) * 0.9f * a)
+                }
+            }
+        }
+        // body
+        for (q in 0..6) {
+            val g = q / 6f
+            dot(c, cx, cy + (-8f + g * 20f) * u, (7f - g * 3f) * u, 0.05f + g * 0.3f, a)
+        }
+        // crest
+        for (q in 0 until 3) {
+            val ang = Math.toRadians(-90.0 + (q - 1) * 22.0 + kotlin.math.sin(t * 22f + q) * 8.0)
+            for (g in 1..4) {
+                val l = 4f + g * 2.5f
+                dot(c, cx + kotlin.math.cos(ang).toFloat() * l * u, cy + (-16f + kotlin.math.sin(ang).toFloat() * l) * u, (2.6f - g * 0.45f) * u, 0.3f, 0.9f * a)
+            }
+        }
+        // head, eyes, little beak pointing at you
+        dot(c, cx, cy - 15f * u, 6.2f * u, 0f, a)
+        fire.color = (0x00FFFFFF and 0xFFFFFF) or ((a * 255).toInt() shl 24)
+        c.drawCircle(cx - 2.3f * u, cy - 16f * u, 1.1f * u, fire)
+        c.drawCircle(cx + 2.3f * u, cy - 16f * u, 1.1f * u, fire)
+        fire.color = flameColor(0.25f, a)
+        val beak = android.graphics.Path().apply {
+            moveTo(cx - 1.8f * u, cy - 13.5f * u); lineTo(cx, cy - 9.5f * u); lineTo(cx + 1.8f * u, cy - 13.5f * u); close()
+        }
+        c.drawPath(beak, fire)
+        headPaint.shader = android.graphics.RadialGradient(
+            cx, cy, 60f * u,
+            intArrayOf(flameColor(0f, 0.5f * a), flameColor(0.35f, 0.25f * a), flameColor(0.7f, 0f)),
+            floatArrayOf(0f, 0.45f, 1f), android.graphics.Shader.TileMode.CLAMP
+        )
+        c.drawCircle(cx, cy, 60f * u, headPaint)
     }
 
     /** A flaming phoenix flying along the border: sweeping wings, crest, long flowing tail. */
@@ -512,42 +573,57 @@ class LoopGlowView(context: Context) : View(context) {
                 p.alpha = (a * level * 255).toInt()
                 c.drawRoundRect(rect, radius, radius, p)
             }
-            // 3) the exit: the phoenix soars into the middle, swells and bursts into sparks
+            // 3) the exit: the phoenix swoops to the middle, turns to face you
+            //    and flies straight out of the screen, bursting into sparks as it passes
             if (flying) {
                 val x = ((t - flySecs) / exitSecs).coerceIn(0f, 1f)
                 val pmm = pm
                 if (pmm != null && x < 1f) {
-                    pmm.getPosTan(((perim * startFrac) % perim), pos, tan)
-                    val sx = pos[0]; val sy = pos[1]
                     val cx = width / 2f; val cy = height / 2f
-                    val ex = x * x * (3f - 2f * x)
-                    val bx = sx + (cx - sx) * ex
-                    val by = sy + (cy - sy) * ex - height * 0.12f * kotlin.math.sin(ex * Math.PI.toFloat())
-                    var dx = cx - sx; var dy = cy - sy
-                    val dl = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-                    dx /= dl; dy /= dl
-                    val fade = (1f - x * x).coerceIn(0f, 1f)
-                    drawPhoenix(c, perim * startFrac + perim, t, fade, floatArrayOf(bx, by, dx, dy), 1f + 1.3f * ex, fade * (1f - ex), spark = false)
-                    if (!burst && x > 0.55f) {
-                        burst = true
-                        // explosion of embers from the centre
-                        repeat(80) {
-                            val ang = rnd.nextFloat() * 6.2832f
-                            val sp = (60f + rnd.nextFloat() * 220f) * d
-                            embers.add(Ember(bx, by, kotlin.math.cos(ang) * sp, kotlin.math.sin(ang) * sp,
-                                0.6f + rnd.nextFloat() * 0.7f, (1.5f + rnd.nextFloat() * 2.8f) * d))
+                    val base = (minOf(width, height) / (220f * d)).coerceIn(0.5f, 1.2f) * d * 1.7f
+                    val turn = 0.3f   // first 30%: swoop in from the edge while turning
+                    if (x < turn) {
+                        val g = x / turn
+                        pmm.getPosTan(((perim * startFrac) % perim), pos, tan)
+                        val sx = pos[0]; val sy = pos[1]
+                        val e2 = g * g * (3f - 2f * g)
+                        val bx = sx + (cx - sx) * e2
+                        val by = sy + (cy - sy) * e2
+                        var dx = cx - sx; var dy = cy - sy
+                        val dl = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                        dx /= dl; dy /= dl
+                        // side view fading out as the front view fades in
+                        drawPhoenix(c, perim * startFrac + perim, t, 1f - g, floatArrayOf(bx, by, dx, dy), 1f, (1f - g) * 0.6f, spark = false)
+                        drawPhoenixFront(c, bx, by, base * (0.55f + 0.45f * g), t, g)
+                    } else {
+                        val g = (x - turn) / (1f - turn)
+                        // rushing toward you: grows fast, with motion streaks behind it
+                        val grow = Math.pow(7.0, (g * g).toDouble()).toFloat()
+                        val alpha = if (g < 0.6f) 1f else (1f - (g - 0.6f) / 0.4f).coerceIn(0f, 1f)
+                        for (ghost in 3 downTo 1) {
+                            val gs = grow / (1f + ghost * 0.22f)
+                            drawPhoenixFront(c, cx, cy, base * gs, t, alpha * 0.18f)
                         }
-                    }
-                    // flash
-                    if (x > 0.5f) {
-                        val fx = (x - 0.5f) / 0.5f
-                        val r = (minOf(width, height) * (0.25f + 0.9f * fx)).coerceAtLeast(1f)
-                        headPaint.shader = android.graphics.RadialGradient(
-                            bx, by, r,
-                            intArrayOf(flameColor(0f, 0.85f * (1f - fx)), flameColor(0.3f, 0.4f * (1f - fx)), flameColor(0.6f, 0f)),
-                            floatArrayOf(0f, 0.4f, 1f), android.graphics.Shader.TileMode.CLAMP
-                        )
-                        c.drawCircle(bx, by, r, headPaint)
+                        drawPhoenixFront(c, cx, cy, base * grow, t, alpha)
+                        if (!burst && g > 0.55f) {
+                            burst = true
+                            repeat(90) {
+                                val ang = rnd.nextFloat() * 6.2832f
+                                val sp = (80f + rnd.nextFloat() * 260f) * d
+                                embers.add(Ember(cx, cy, kotlin.math.cos(ang) * sp, kotlin.math.sin(ang) * sp,
+                                    0.5f + rnd.nextFloat() * 0.7f, (1.6f + rnd.nextFloat() * 3f) * d))
+                            }
+                        }
+                        if (g > 0.5f) {
+                            val fx = (g - 0.5f) / 0.5f
+                            val r = (maxOf(width, height) * (0.3f + 0.9f * fx)).coerceAtLeast(1f)
+                            headPaint.shader = android.graphics.RadialGradient(
+                                cx, cy, r,
+                                intArrayOf(flameColor(0f, 0.9f * (1f - fx)), flameColor(0.3f, 0.45f * (1f - fx)), flameColor(0.6f, 0f)),
+                                floatArrayOf(0f, 0.4f, 1f), android.graphics.Shader.TileMode.CLAMP
+                            )
+                            c.drawCircle(cx, cy, r, headPaint)
+                        }
                     }
                 }
             }
