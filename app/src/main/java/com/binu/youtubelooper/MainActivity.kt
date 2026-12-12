@@ -357,7 +357,8 @@ class MainActivity : ComponentActivity() {
 
     /** Adds what's in the backup to what's already here; nothing gets deleted. */
     private fun mergeBackup(o: JSONObject) {
-        if (o.optString("app") !in setOf("LoopTube", "YouTube " + "Looper")   // also accept backups from before the rename) throw IllegalArgumentException()
+        // also accept backups made before the app was renamed
+        if (o.optString("app") !in setOf("LoopTube", "YouTube " + "Looper")) throw IllegalArgumentException()
         var newSongs = 0
         var newLoops = 0
         val songs = o.optJSONArray("songs") ?: org.json.JSONArray()
