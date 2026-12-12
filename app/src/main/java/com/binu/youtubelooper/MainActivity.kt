@@ -1768,6 +1768,23 @@ class MainActivity : ComponentActivity() {
                 setPadding(18.dp, 0, 18.dp, 0)
                 if (active) setTextColor(Colors.ACC_INK)
             }
+            // hold a loop to delete it
+            chip.setOnLongClickListener {
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                dialog()
+                    .setTitle("Delete this loop?")
+                    .setMessage("🔁 ${loopLabel(l)}")
+                    .setPositiveButton("Delete") { _, _ ->
+                        saved.remove(l)
+                        store.save(saved)
+                        renderFavs()
+                        refresh()
+                        toast("Loop deleted")
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+                true
+            }
             loopChips.addView(chip, LinearLayout.LayoutParams(-2, -1).apply { if (i > 0 || hasChapters) marginStart = 10.dp })
         }
     }
