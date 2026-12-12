@@ -476,6 +476,8 @@ class MainActivity : ComponentActivity() {
         col.removeAllViews()
         landMain = null
         hideBars(land)
+        empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (land) 11f else 17f)
+        nowText.maxLines = if (land) 2 else 1
         val unlockW = minOf(resources.displayMetrics.widthPixels - 48.dp, 520.dp)
         unlockBtn.layoutParams = FrameLayout.LayoutParams(unlockW, 100.dp, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             .apply { bottomMargin = if (land) 24.dp else 48.dp }
@@ -495,25 +497,33 @@ class MainActivity : ComponentActivity() {
             col.add(favSection, top = 26)
         } else {
             col.setPadding(16.dp, 10.dp, 16.dp, 10.dp)
-            val left = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(searchBar, LinearLayout.LayoutParams(-1, 52.dp))
-                addView(playerBox, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 8.dp })
-                addView(titleRow, LinearLayout.LayoutParams(-1, 52.dp).apply { topMargin = 6.dp })
-                addView(bar, LinearLayout.LayoutParams(-1, 44.dp).apply { topMargin = 6.dp })
-                addView(times, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 2.dp })
+            // top strip: small player, search, song name + heart
+            val top = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(playerBox, LinearLayout.LayoutParams(100.dp, -1))
+                addView(searchBar, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = 10.dp })
+                addView(titleRow, LinearLayout.LayoutParams(0, -1, 1.1f).apply { marginStart = 12.dp })
             }
-            val right = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                listOf(r1 to 1.3f, r2 to 1.1f, r3 to 0.75f, r4 to 0.85f).forEachIndexed { i, (r, wt) ->
-                    sizeRow(r, null)
-                    addView(r, LinearLayout.LayoutParams(-1, 0, wt).apply { if (i > 0) topMargin = 10.dp })
-                }
+            // big keys: Play, Loop, Set A, Set B in one row
+            sizeRow(r1, null); sizeRow(r2, null); sizeRow(r3, null); sizeRow(r4, null)
+            val keysBig = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(r1, LinearLayout.LayoutParams(0, -1, 1f))
+                addView(r2, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = 12.dp })
+            }
+            // small keys: nudges + To A, Save, Lock
+            val keysSmall = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(r3, LinearLayout.LayoutParams(0, -1, 4f))
+                addView(r4, LinearLayout.LayoutParams(0, -1, 3f).apply { marginStart = 12.dp })
             }
             val main = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(left, LinearLayout.LayoutParams(0, -1, 1f))
-                addView(right, LinearLayout.LayoutParams(0, -1, 1.15f).apply { marginStart = 16.dp })
+                orientation = LinearLayout.VERTICAL
+                addView(top, LinearLayout.LayoutParams(-1, 56.dp))
+                addView(bar, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 10.dp })
+                addView(times, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 2.dp })
+                addView(keysBig, LinearLayout.LayoutParams(-1, 0, 1.3f).apply { topMargin = 8.dp })
+                addView(keysSmall, LinearLayout.LayoutParams(-1, 0, 0.9f).apply { topMargin = 10.dp })
             }
             val h = (if (root.height > 0) root.height else resources.displayMetrics.heightPixels) - 20.dp
             col.add(main, height = h)
