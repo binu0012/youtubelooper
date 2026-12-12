@@ -852,6 +852,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private var confirmId: String? = null
+    private var expandedId: String? = null
     private var confirmAt = 0L
 
     /** Removing a song that has loops needs a second tap, so loops aren't lost by a splash. */
@@ -899,12 +900,26 @@ class MainActivity : ComponentActivity() {
         favs.forEachIndexed { i, f ->
             val loops = saved.filter { it.id == f.id }.sortedWith(compareBy({ it.a }, { it.b }))
             val playing = f.id == videoId
-            val open = key("", if (playing) Colors.ACC else Colors.KEY, 64, 17f) { load(f.id, f.title) }.apply {
-                text = "♥  " + f.title.ifBlank { f.id }
+            val expanded = loops.isNotEmpty() && expandedId == f.id
+            val open = key("", if (playing) Colors.ACC else Colors.KEY, 64, 17f) {
+                // songs with loops: first tap shows the loops, next tap plays from the start
+                if (loops.isNotEmpty() && expandedId != f.id) {
+                    expandedId = f.id
+                    renderFavs()
+                } else {
+                    load(f.id, f.title)
+                }
+            }.apply {
+                val name = f.title.ifBlank { f.id }
+                text = when {
+                    loops.isEmpty() -> "♥  $name"
+                    expanded -> "♥  $name\n      ▾ tap again to play whole song"
+                    else -> "♥  $name\n      ▸ ${loops.size} loop${if (loops.size == 1) "" else "s"}"
+                }
                 if (playing) setTextColor(Colors.ACC_INK)
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 setPadding(16.dp, 8.dp, 16.dp, 8.dp)
-                maxLines = 2
+                maxLines = if (loops.isEmpty()) 2 else 3
                 ellipsize = TextUtils.TruncateAt.END
             }
             val del = key("✕", Colors.DANGER, 64, 22f) { removeSong(f.id) }
@@ -914,7 +929,7 @@ class MainActivity : ComponentActivity() {
                 addView(del, LinearLayout.LayoutParams(72.dp, 64.dp).apply { marginStart = 8.dp })
             }, top = if (i == 0) 0 else 16)
 
-            loops.forEachIndexed { j, l ->
+            if (expanded) loops.forEachIndexed { j, l ->
                 val play = key("🔁  ${fmt(l.a, true)} to ${fmt(l.b, true)}", Colors.MARK_DARK, 60, 18f) {
                     load(l.id, l.title.ifBlank { f.title }, l.a, l.b)
                 }.apply {
