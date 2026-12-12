@@ -640,7 +640,10 @@ class MainActivity : ComponentActivity() {
         }
 
         curText = label("0:00.0", 18f)
-        abText = label("", 18f, Colors.MARK, bold = true).apply { gravity = Gravity.CENTER; maxLines = 1 }
+        abText = label("", 18f, Colors.MARK, bold = true).apply {
+            gravity = Gravity.CENTER; maxLines = 1
+            typeface = Typeface.DEFAULT_BOLD   // "A 1:02.3  B 1:20.0" all in sans-serif
+        }
         durText = label("0:00", 18f).apply { gravity = Gravity.END }
         times = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
