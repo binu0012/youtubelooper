@@ -290,15 +290,17 @@ class LoopGlowView(context: Context) : View(context) {
                 val now = android.os.SystemClock.uptimeMillis()
                 introStart = now
                 lastFrame = now
-                if (birdEnabled) level = 1f   // without the bird, the border just fades in
+                if (birdEnabled) { level = 1f; buzz() }   // without the bird, the border just fades in
                 sparkles.clear()
                 burst = false
             }
+            if (!v && field) stopBuzz()
             if (field != v) { field = v; invalidate() }
         }
     /** Play the bird again (e.g. when switching to another loop while one is already playing). */
     fun replay() {
         if (!active || !birdEnabled) return
+        buzz()
         val now = android.os.SystemClock.uptimeMillis()
         introStart = now
         lastFrame = now
@@ -306,6 +308,40 @@ class LoopGlowView(context: Context) : View(context) {
         burst = false
         invalidate()
     }
+    private val vib: android.os.Vibrator? by lazy {
+        if (Build.VERSION.SDK_INT >= 31)
+            context.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+        else @Suppress("DEPRECATION") context.getSystemService(android.os.Vibrator::class.java)
+    }
+
+    /**
+     * A vibration that follows the bird: light wing-flutter taps on the lap,
+     * a rising rumble as it dives at you, then a punchy burst.
+     */
+    private fun buzz() {
+        val v = vib ?: return
+        if (!v.hasVibrator()) return
+        try {
+            val timings = mutableListOf<Long>()
+            val amps = mutableListOf<Int>()
+            repeat(7) { timings += 14L; amps += 70; timings += 86L; amps += 0 }    // lap: flutter taps (~0.7 s)
+            for (a in intArrayOf(30, 55, 85, 120, 160)) { timings += 70L; amps += a } // dive: rising rumble
+            timings += 40L; amps += 0
+            timings += 70L; amps += 255                                             // burst
+            timings += 50L; amps += 110
+            timings += 40L; amps += 40
+            val effect = if (v.hasAmplitudeControl())
+                android.os.VibrationEffect.createWaveform(timings.toLongArray(), amps.toIntArray(), -1)
+            else android.os.VibrationEffect.createWaveform(
+                timings.toLongArray().also { t -> for (i in t.indices) if (amps[i] == 0) t[i] = t[i] },
+                -1
+            )
+            v.vibrate(effect)
+        } catch (e: Exception) { }
+    }
+
+    private fun stopBuzz() { try { vib?.cancel() } catch (e: Exception) { } }
+
     private val d = resources.displayMetrics.density
     private val radius = 20 * d
     private var angle = 0f

@@ -655,7 +655,15 @@ class MainActivity : ComponentActivity() {
 
         // big keys
         playBtn = iconKey(R.drawable.ic_play, iconDp = 48) { togglePlay() }
-        loopBtn = iconKey(R.drawable.ic_loop_off, iconDp = 44) { toggleLoop() }
+        loopBtn = iconKey(R.drawable.ic_loop_off, iconDp = 44) {
+            toggleLoop()
+            // firm "click" when the loop turns on, a light tap when it turns off
+            loopBtn.performHapticFeedback(
+                if (loopOn && Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM
+                else if (loopOn) android.view.HapticFeedbackConstants.LONG_PRESS
+                else android.view.HapticFeedbackConstants.VIRTUAL_KEY
+            )
+        }
         toABig = iconKey(R.drawable.ic_to_a, iconDp = 40, text = "A") { backToA() }.apply {
             txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             txt.typeface = Typeface.DEFAULT_BOLD
@@ -2188,7 +2196,10 @@ class MainActivity : ComponentActivity() {
                     setPadding(16.dp, 12.dp, 16.dp, 12.dp)
                     background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), bgShape(Colors.MARK_DARK), null)
                     isClickable = true
-                    setOnClickListener { load(l.id, l.title.ifBlank { f.title }, l.a, l.b) }
+                    setOnClickListener { v ->
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                        load(l.id, l.title.ifBlank { f.title }, l.a, l.b)
+                    }
                     setOnLongClickListener { v ->
                         v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                         showLoopActions(v, { renameLoop(l) }, { updateLoop(l) }, { deleteLoop(l) })
@@ -2397,7 +2408,9 @@ class MainActivity : ComponentActivity() {
         }
         loops.forEachIndexed { i, l ->
             val active = loopOn && a == l.a && b == l.b
+            lateinit var chipRef: View
             val chip = key(loopLabel(l), if (active) Colors.MARK else Colors.MARK_DARK, 48, 17f) {
+                chipRef.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
                 val switching = loopOn && playing
                 a = l.a
                 b = l.b
@@ -2414,6 +2427,7 @@ class MainActivity : ComponentActivity() {
                 maxWidth = 280.dp
                 leadIcon(R.drawable.ic_loop_on, if (active) Colors.MARK_INK else Colors.INK, 20)   // same colour as the text
             }
+            chipRef = chip
             // hold a loop: pencil (rename) and trash (delete) pop up above it
             chip.setOnLongClickListener {
                 chip.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
