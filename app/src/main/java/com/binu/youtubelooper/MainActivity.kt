@@ -576,7 +576,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             addView(zone { if (videoId == null) null else { skip(-10f); R.drawable.ic_rew10 } }, LinearLayout.LayoutParams(0, -1, 1f))
             addView(zone {
-                if (videoId == null) null else { togglePlay(); if (playing) R.drawable.ic_pause else R.drawable.ic_play }
+                if (videoId == null) null else { val was = playing; togglePlay(); if (was) R.drawable.ic_pause else R.drawable.ic_play }
             }, LinearLayout.LayoutParams(0, -1, 1f))
             addView(zone { if (videoId == null) null else { skip(10f); R.drawable.ic_ff10 } }, LinearLayout.LayoutParams(0, -1, 1f))
         }
