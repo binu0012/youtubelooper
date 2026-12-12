@@ -333,7 +333,8 @@ class LoopGlowView(context: Context) : View(context) {
             val effect = if (v.hasAmplitudeControl())
                 android.os.VibrationEffect.createWaveform(timings.toLongArray(), amps.toIntArray(), -1)
             else android.os.VibrationEffect.createWaveform(
-                timings.toLongArray().also { t -> for (i in t.indices) if (amps[i] == 0) t[i] = t[i] },
+                // phones without strength control: off/on pairs (taps, a long rumble, a burst)
+                longArrayOf(0, 14, 86, 14, 86, 14, 86, 14, 86, 14, 86, 14, 86, 14, 86, 350, 40, 160),
                 -1
             )
             v.vibrate(effect)
