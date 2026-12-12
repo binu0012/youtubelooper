@@ -290,7 +290,7 @@ class LoopGlowView(context: Context) : View(context) {
                 val now = android.os.SystemClock.uptimeMillis()
                 introStart = now
                 lastFrame = now
-                if (birdEnabled) { level = 1f; buzz() }   // without the bird, the border just fades in
+                if (birdEnabled) level = 1f   // without the bird, the border just fades in
                 sparkles.clear()
                 burst = false
             }
@@ -300,7 +300,6 @@ class LoopGlowView(context: Context) : View(context) {
     /** Play the bird again (e.g. when switching to another loop while one is already playing). */
     fun replay() {
         if (!active || !birdEnabled) return
-        buzz()
         val now = android.os.SystemClock.uptimeMillis()
         introStart = now
         lastFrame = now
