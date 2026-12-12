@@ -887,7 +887,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         favs.forEachIndexed { i, f ->
-            val loops = saved.filter { it.id == f.id }
+            val loops = saved.filter { it.id == f.id }.sortedWith(compareBy({ it.a }, { it.b }))
             val playing = f.id == videoId
             val open = key("", if (playing) Colors.ACC else Colors.KEY, 64, 17f) { load(f.id, f.title) }.apply {
                 text = "♥  " + f.title.ifBlank { f.id }
