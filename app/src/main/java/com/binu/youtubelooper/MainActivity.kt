@@ -1489,8 +1489,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun toggleLoop() {
-        if (a == null || b == null) { toast("Set A and B first"); return }
+        val aa = a
+        val bb = b
+        if (aa == null || bb == null) { toast("Set A and B first"); return }
         loopOn = !loopOn
+        if (loopOn) {
+            // turning Loop back on: if you're outside A–B, go straight to A and play the loop
+            val t = now()
+            if (t < aa - 0.05f || t > bb) seek(aa)
+            if (!playing) togglePlay()
+        }
         refresh()
     }
 
