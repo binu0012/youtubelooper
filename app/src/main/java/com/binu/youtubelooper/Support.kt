@@ -135,6 +135,7 @@ class LoopBar(context: Context) : View(context) {
     var chapters: List<Chapter> = emptyList()
     var onChapterHold: ((Int) -> Unit)? = null
     private var held = false
+    private var dragChapter = -1
     private val gestures = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = true
         override fun onLongPress(e: MotionEvent) {
@@ -205,6 +206,17 @@ class LoopBar(context: Context) : View(context) {
         when (e.action) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
+                // little tick each time the finger crosses into another chapter
+                if (chapters.size > 1) {
+                    val ci = chapters.indexOfLast { it.start <= t }
+                    if (e.action == MotionEvent.ACTION_MOVE && ci != dragChapter) {
+                        performHapticFeedback(
+                            if (android.os.Build.VERSION.SDK_INT >= 34) android.view.HapticFeedbackConstants.SEGMENT_TICK
+                            else android.view.HapticFeedbackConstants.CLOCK_TICK
+                        )
+                    }
+                    dragChapter = ci
+                }
                 position = t
                 invalidate()
             }

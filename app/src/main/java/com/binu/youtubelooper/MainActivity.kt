@@ -1293,12 +1293,15 @@ class MainActivity : ComponentActivity() {
         fun extractId(s: String): String? =
             ID_RE.find(s)?.groupValues?.get(1)
 
+        /** 3:05.2, or 1:02:05.2 once past an hour. */
         fun fmt(t: Float, tenths: Boolean): String {
             if (t < 0f) return "–"
-            val m = (t / 60).toInt()
-            val s = t - m * 60
-            return if (tenths) String.format(Locale.US, "%d:%04.1f", m, s)
-            else String.format(Locale.US, "%d:%02d", m, s.toInt())
+            val h = (t / 3600).toInt()
+            val m = ((t - h * 3600) / 60).toInt()
+            val s = t - h * 3600 - m * 60
+            val sec = if (tenths) String.format(Locale.US, "%04.1f", s) else String.format(Locale.US, "%02d", s.toInt())
+            return if (h > 0) String.format(Locale.US, "%d:%02d:%s", h, m, sec)
+            else String.format(Locale.US, "%d:%s", m, sec)
         }
     }
 }
