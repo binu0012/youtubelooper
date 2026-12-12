@@ -944,6 +944,7 @@ class MainActivity : ComponentActivity() {
         playBtn.visibility = if (land) View.VISIBLE else View.GONE
         // tiny cover in landscape: hide the cover icons (the big buttons cover it there)
         coverZones.visibility = if (land) View.GONE else View.VISIBLE
+        loopGlow.birdEnabled = !land   // landscape: glowing border only, no bird
         listOf(r4, r5).forEach { r -> for (k in 0 until r.childCount) (r.getChildAt(k) as? IconKey)?.compact(land) }
         for (k in 0 until r3.childCount) (r3.getChildAt(k) as? Button)?.apply {
             typeface = Typeface.DEFAULT_BOLD   // A/B nudges: all sans-serif

@@ -282,13 +282,15 @@ class LoopBar(context: Context) : View(context) {
  * Drawn as a few soft strokes (no blur needed), with a rotating gold sweep.
  */
 class LoopGlowView(context: Context) : View(context) {
+    /** Landscape turns the bird off: just the glowing border. */
+    var birdEnabled = true
     var active = false
         set(v) {
             if (v && !field) {
                 val now = android.os.SystemClock.uptimeMillis()
                 introStart = now
                 lastFrame = now
-                level = 1f
+                if (birdEnabled) level = 1f   // without the bird, the border just fades in
                 sparkles.clear()
                 burst = false
             }
@@ -296,7 +298,7 @@ class LoopGlowView(context: Context) : View(context) {
         }
     /** Play the bird again (e.g. when switching to another loop while one is already playing). */
     fun replay() {
-        if (!active) return
+        if (!active || !birdEnabled) return
         val now = android.os.SystemClock.uptimeMillis()
         introStart = now
         lastFrame = now
@@ -627,7 +629,7 @@ class LoopGlowView(context: Context) : View(context) {
         val dt = ((now - lastFrame) / 1000f).coerceIn(0f, 0.05f)
         lastFrame = now
         val t = (now - introStart) / 1000f
-        val intro = active && t < lapSecs + exitSecs
+        val intro = birdEnabled && active && t < lapSecs + exitSecs
         if (!intro) level += ((if (active) 1f else 0f) - level) * 0.04f
         if (level < 0.01f && sparkles.isEmpty()) { level = 0f; return }
 
