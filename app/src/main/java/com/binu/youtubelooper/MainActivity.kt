@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private val io = Executors.newFixedThreadPool(4)
     private lateinit var store: LoopStore
     private var saved = mutableListOf<SavedLoop>()
+    private var favs = mutableListOf<Favorite>()
 
     // player state
     private lateinit var playerView: YouTubePlayerView
@@ -92,6 +93,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var setABtn: Button
     private lateinit var setBBtn: Button
     private lateinit var savedList: LinearLayout
+    private lateinit var favList: LinearLayout
+    private lateinit var heartBtn: Button
     private lateinit var lockOverlay: FrameLayout
     private lateinit var scroll: ScrollView
 
@@ -107,11 +110,13 @@ class MainActivity : ComponentActivity() {
 
         store = LoopStore(this)
         saved = store.all()
+        favs = store.favorites()
         try { NewPipe.init(OkDownloader()) } catch (e: Exception) { }
 
         setContentView(buildUi())
         setupPlayer()
         renderSaved()
+        renderFavs()
         refresh()
         ui.post(ticker)
         handleShare(intent)
@@ -237,7 +242,13 @@ class MainActivity : ComponentActivity() {
         col.add(playerBox, top = 12, height = (w * 9 / 16).coerceAtMost(420.dp))
 
         nowText = label("", 17f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-        col.add(nowText, top = 8)
+        heartBtn = key("♡", Colors.PANEL, 64, 26f) { toggleFav() }
+        col.add(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(nowText, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(heartBtn, LinearLayout.LayoutParams(72.dp, 64.dp).apply { marginStart = 8.dp })
+        }, top = 8)
 
         bar = LoopBar(this).apply { onSeek = { seek(it) } }
         col.add(bar, top = 10, height = 56.dp)
@@ -269,6 +280,10 @@ class MainActivity : ComponentActivity() {
             key("⏮ To A", height = 64) { seek(a ?: 0f) },
             key("★ Save", height = 64) { saveLoop() },
             key("🔒 Lock", height = 64) { lockOverlay.visibility = View.VISIBLE; hideKeyboard() }), top = 12)
+
+        col.add(label("Favorites", 20f, bold = true), top = 26)
+        favList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.add(favList, top = 8)
 
         col.add(label("Saved loops", 20f, bold = true), top = 26)
         savedList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -564,10 +579,58 @@ class MainActivity : ComponentActivity() {
         abText.text = if (a == null && b == null) "" else "A ${a?.let { fmt(it, true) } ?: "–"}  B ${b?.let { fmt(it, true) } ?: "–"}"
         durText.text = if (dur > 0) fmt(dur, false) else ""
         nowText.text = title
+        val isFav = videoId != null && favs.any { it.id == videoId }
+        heartBtn.text = if (isFav) "♥" else "♡"
+        heartBtn.setTextColor(if (isFav) Colors.MARK else Colors.INK)
         bar.duration = dur
         bar.a = a
         bar.b = b
         bar.invalidate()
+    }
+
+    private fun toggleFav() {
+        val id = videoId ?: run { toast("Pick a song first"); return }
+        val existing = favs.indexOfFirst { it.id == id }
+        if (existing >= 0) {
+            favs.removeAt(existing)
+            toast("Removed from favorites")
+        } else {
+            favs.add(0, Favorite(id, title))
+            toast("Added to favorites")
+        }
+        store.saveFavorites(favs)
+        renderFavs()
+        refresh()
+    }
+
+    private fun renderFavs() {
+        favList.removeAllViews()
+        if (favs.isEmpty()) {
+            favList.addView(label("Tap ♡ next to a song's name to add it here.", 16f, Colors.DIM))
+            return
+        }
+        favs.forEachIndexed { i, f ->
+            val open = key("", Colors.KEY, 64, 17f) { load(f.id, f.title) }.apply {
+                text = "♥  " + f.title.ifBlank { f.id }
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setPadding(16.dp, 8.dp, 16.dp, 8.dp)
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            val del = key("✕", Colors.DANGER, 64, 22f) {
+                favs.removeAt(i)
+                store.saveFavorites(favs)
+                renderFavs()
+                refresh()
+                toast("Removed from favorites")
+            }
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(open, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(del, LinearLayout.LayoutParams(72.dp, 64.dp).apply { marginStart = 8.dp })
+            }
+            favList.add(r, top = if (i == 0) 0 else 10)
+        }
     }
 
     private fun renderSaved() {

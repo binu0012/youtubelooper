@@ -54,6 +54,8 @@ class OkDownloader : Downloader() {
     }
 }
 
+data class Favorite(val id: String, val title: String)
+
 data class SavedLoop(val id: String, val title: String, val a: Float, val b: Float)
 
 /** Saved loops, kept on the phone. */
@@ -68,6 +70,22 @@ class LoopStore(context: Context) {
         }
     } catch (e: Exception) {
         mutableListOf()
+    }
+
+    fun favorites(): MutableList<Favorite> = try {
+        val arr = JSONArray(prefs.getString("favorites", "[]"))
+        MutableList(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            Favorite(o.getString("id"), o.optString("title"))
+        }
+    } catch (e: Exception) {
+        mutableListOf()
+    }
+
+    fun saveFavorites(list: List<Favorite>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(JSONObject().put("id", it.id).put("title", it.title)) }
+        prefs.edit().putString("favorites", arr.toString()).apply()
     }
 
     fun save(list: List<SavedLoop>) {
