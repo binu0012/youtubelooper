@@ -600,8 +600,10 @@ class MainActivity : ComponentActivity() {
                 scheduleHideCoverIcons()
             }
         }
-        loopGlow = LoopGlowView(this)
-        playerBox.addView(loopGlow, FrameLayout.LayoutParams(-1, -1))
+        // drawn on a full-screen layer above the page (under the menus), so the bird
+        // can fly past the cover's edges and out toward you without being cut off
+        loopGlow = LoopGlowView(this).apply { target = playerBox; isClickable = false; isFocusable = false }
+        root.addView(loopGlow, 1, FrameLayout.LayoutParams(-1, -1))
         val playZone = zone(R.drawable.ic_play) { togglePlay() }
         coverPlayIcon = playZone.tag as ImageView
         coverZones = LinearLayout(this).apply {

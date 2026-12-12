@@ -337,22 +337,46 @@ class LoopGlowView(context: Context) : View(context) {
 
     private fun a(c: Int, alpha: Float) = (c and 0x00FFFFFF) or ((alpha.coerceIn(0f, 1f) * 255).toInt() shl 24)
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+    /** The cover this effect wraps around (this view itself covers the whole screen). */
+    var target: View? = null
+    private val tl = IntArray(2)
+    private val me = IntArray(2)
+    private var ox = 0f
+    private var oy = 0f
+    private var cw = 0
+    private var ch = 0
+
+    /** Follow the cover's position on screen; rebuild the shapes when it moves or resizes. */
+    private fun track(): Boolean {
+        val tg = target ?: return false
+        if (!tg.isShown || tg.width == 0 || tg.height == 0) return false
+        tg.getLocationInWindow(tl)
+        getLocationInWindow(me)
+        val nx = (tl[0] - me[0]).toFloat()
+        val ny = (tl[1] - me[1]).toFloat()
+        if (nx != ox || ny != oy || tg.width != cw || tg.height != ch) {
+            ox = nx; oy = ny; cw = tg.width; ch = tg.height
+            build(cw, ch)
+        }
+        return true
+    }
+
+    private fun build(w: Int, h: Int) {
         val gold = Colors.MARK
         val clear = gold and 0x00FFFFFF
         val bright = 0xFFFFF4D6.toInt()
         shader = android.graphics.SweepGradient(
-            w / 2f, h / 2f,
+            ox + w / 2f, oy + h / 2f,
             intArrayOf(clear, gold, bright, gold, clear, clear, gold, bright, gold, clear),
             floatArrayOf(0f, 0.12f, 0.2f, 0.28f, 0.42f, 0.5f, 0.62f, 0.7f, 0.78f, 0.92f)
         )
         strokes.forEach { it.first.shader = shader }
-        val inset = 12 * d
+        val inset = 6 * d
         path.reset()
-        path.addRoundRect(RectF(inset, inset, w - inset, h - inset), radius, radius, android.graphics.Path.Direction.CCW)
+        path.addRoundRect(RectF(ox + inset, oy + inset, ox + w - inset, oy + h - inset), radius, radius, android.graphics.Path.Direction.CCW)
         pm = android.graphics.PathMeasure(path, true).also { perim = it.length }
         glowPath.reset()
-        glowPath.addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, android.graphics.Path.Direction.CCW)
+        glowPath.addRoundRect(RectF(ox, oy, ox + w.toFloat(), oy + h.toFloat()), radius, radius, android.graphics.Path.Direction.CCW)
         glowPm = android.graphics.PathMeasure(glowPath, true).also { glowLen = it.length }
     }
 
@@ -368,7 +392,7 @@ class LoopGlowView(context: Context) : View(context) {
         return seg
     }
 
-    private fun unit() = (minOf(width, height) / (220f * d)).coerceIn(0.5f, 1.2f) * d * 1.7f
+    private fun unit() = (minOf(cw, ch) / (220f * d)).coerceIn(0.5f, 1.2f) * d * 1.7f
 
     /**
      * The songbird seen from above as it flies along the edge: head and beak in front,
@@ -436,61 +460,108 @@ class LoopGlowView(context: Context) : View(context) {
         shape.reset()
         shape.moveTo(X(11.5f, -1.4f), Y(11.5f, -1.4f)); shape.lineTo(X(16f, 0f), Y(16f, 0f)); shape.lineTo(X(11.5f, 1.4f), Y(11.5f, 1.4f)); shape.close()
         c.drawPath(shape, fill)
-        fill.color = a(EYE, alpha)
-        c.drawCircle(X(9f, -2.2f), Y(9f, -2.2f), 0.9f * u, fill)
-        c.drawCircle(X(9f, 2.2f), Y(9f, 2.2f), 0.9f * u, fill)
     }
 
-    /** The songbird flying toward you: wings spread and beating, legs tucked back under it. */
-    private fun drawBirdFront(c: Canvas, cx: Float, cy: Float, u: Float, t: Float, alpha: Float) {
+    /**
+     * The songbird in profile, banking toward you: sloped head, conical beak, one eye with a
+     * glint, pale breast, long primaries on the wings, tail feathers, legs tucked back.
+     */
+    private fun drawBirdSide(c: Canvas, cx: Float, cy: Float, dirX: Float, dirY: Float, u: Float, t: Float, flapRate: Float, alpha: Float) {
         if (alpha <= 0f) return
-        halo.shader = android.graphics.RadialGradient(cx, cy, 55f * u, intArrayOf(a(LIGHT, 0.45f * alpha), a(GOLD, 0f)), null, android.graphics.Shader.TileMode.CLAMP)
-        c.drawCircle(cx, cy, 55f * u, halo)
-        // tail just visible behind
-        fill.shader = null
-        fill.color = a(DEEP, alpha)
-        shape.reset()
-        shape.moveTo(cx - 4f * u, cy + 8f * u); shape.lineTo(cx - 7f * u, cy + 19f * u); shape.lineTo(cx, cy + 15f * u)
-        shape.lineTo(cx + 7f * u, cy + 19f * u); shape.lineTo(cx + 4f * u, cy + 8f * u); shape.close()
-        c.drawPath(shape, fill)
-        // legs tucked back (short, foreshortened)
-        line.strokeWidth = 1.4f * u
-        line.color = a(DEEP, alpha)
-        c.drawLine(cx - 2.5f * u, cy + 8f * u, cx - 3.5f * u, cy + 13f * u, line)
-        c.drawLine(cx + 2.5f * u, cy + 8f * u, cx + 3.5f * u, cy + 13f * u, line)
-        // wings beating up and down
-        val beat = kotlin.math.sin(t * 17f)
-        for (side in intArrayOf(-1, 1)) {
-            val tipX = cx + side * 34f * u
-            val tipY = cy - 12f * u * beat - 4f * u
+        // local frame: forward along the flight; "up" points toward the top of the screen
+        var upX = dirY; var upY = -dirX
+        if (upY > 0f) { upX = -upX; upY = -upY }
+        fun X(f: Float, h: Float) = cx + (dirX * f + upX * h) * u
+        fun Y(f: Float, h: Float) = cy + (dirY * f + upY * h) * u
+        halo.shader = android.graphics.RadialGradient(cx, cy, 40f * u, intArrayOf(a(LIGHT, 0.35f * alpha), a(GOLD, 0f)), null, android.graphics.Shader.TileMode.CLAMP)
+        c.drawCircle(cx, cy, 40f * u, halo)
+
+        val beat = kotlin.math.sin(t * flapRate)            // -1 down .. 1 up
+        fun wing(near: Boolean) {
+            val ang = Math.toRadians(-15.0 + 70.0 * beat * (if (near) 1.0 else 0.85))
+            val len = if (near) 27f else 23f
+            val tf = -6f + kotlin.math.cos(ang).toFloat() * -len * 0.25f
+            val th = 3f + kotlin.math.sin(ang).toFloat() * len
+            // covert feathers
             shape.reset()
-            shape.moveTo(cx + side * 4f * u, cy - 3f * u)
-            shape.quadTo(cx + side * 18f * u, cy - 14f * u * beat - 8f * u, tipX, tipY)
-            shape.quadTo(cx + side * 20f * u, cy + 4f * u - 4f * u * beat, cx + side * 4f * u, cy + 5f * u)
+            shape.moveTo(X(4f, 2f), Y(4f, 2f))
+            shape.quadTo(X(2f, th * 0.7f + 2f), Y(2f, th * 0.7f + 2f), X(tf, th), Y(tf, th))
+            shape.quadTo(X(-6f, th * 0.45f), Y(-6f, th * 0.45f), X(-7f, 1f), Y(-7f, 1f))
             shape.close()
-            fill.shader = android.graphics.LinearGradient(cx, cy, tipX, tipY, a(YELLOW, alpha), a(GOLD, alpha), android.graphics.Shader.TileMode.CLAMP)
+            fill.shader = android.graphics.LinearGradient(X(0f, 2f), Y(0f, 2f), X(tf, th), Y(tf, th),
+                a(if (near) YELLOW else GOLD, alpha * (if (near) 1f else 0.8f)), a(if (near) GOLD else DEEP, alpha * (if (near) 1f else 0.8f)),
+                android.graphics.Shader.TileMode.CLAMP)
             c.drawPath(shape, fill)
-            line.strokeWidth = 0.9f * u
-            line.color = a(DEEP, 0.6f * alpha)
-            for (q in 1..3) {
-                val g = q / 4f
-                c.drawLine(cx + side * 6f * u, cy, cx + side * (6f + 24f * g) * u, cy + (-8f * beat * g - 2f * g) * u + 4f * u * g, line)
+            // separated primary feathers at the wingtip
+            fill.shader = null
+            fill.color = a(if (near) GOLD else DEEP, alpha * (if (near) 1f else 0.8f))
+            for (q in 0 until 5) {
+                val spread = (q - 2) * 0.12f
+                val px = tf - 2f - q * 1.6f
+                val ph = th + kotlin.math.sign(th - 3f) * (2.5f - kotlin.math.abs(q - 2f) * 0.6f)
+                shape.reset()
+                shape.moveTo(X(tf + 1.5f - q * 1.5f, th * (0.85f + spread)), Y(tf + 1.5f - q * 1.5f, th * (0.85f + spread)))
+                shape.lineTo(X(px - 4f, ph), Y(px - 4f, ph))
+                shape.lineTo(X(tf - 1f - q * 1.5f, th * (0.8f + spread)), Y(tf - 1f - q * 1.5f, th * (0.8f + spread)))
+                shape.close()
+                c.drawPath(shape, fill)
             }
         }
-        // body
-        fill.shader = android.graphics.RadialGradient(cx, cy - 2f * u, 11f * u, intArrayOf(a(LIGHT, alpha), a(YELLOW, alpha), a(GOLD, alpha)), floatArrayOf(0f, 0.5f, 1f), android.graphics.Shader.TileMode.CLAMP)
-        c.drawOval(cx - 7f * u, cy - 9f * u, cx + 7f * u, cy + 10f * u, fill)
-        // head, eyes, little beak pointing at you
+        wing(near = false)                                   // far wing, behind the body
+
+        // tail feathers
         fill.shader = null
-        fill.color = a(YELLOW, alpha)
-        c.drawCircle(cx, cy - 12f * u, 5.6f * u, fill)
-        fill.color = a(EYE, alpha)
-        c.drawCircle(cx - 2.2f * u, cy - 13f * u, 1f * u, fill)
-        c.drawCircle(cx + 2.2f * u, cy - 13f * u, 1f * u, fill)
+        fill.color = a(DEEP, alpha)
+        for (q in 0 until 3) {
+            val h0 = -0.5f + q * 1.2f
+            shape.reset()
+            shape.moveTo(X(-10f, h0 + 1.2f), Y(-10f, h0 + 1.2f))
+            shape.lineTo(X(-25f, h0 * 1.8f - 1f), Y(-25f, h0 * 1.8f - 1f))
+            shape.lineTo(X(-24f, h0 * 1.8f + 1.6f), Y(-24f, h0 * 1.8f + 1.6f))
+            shape.lineTo(X(-10f, h0 - 0.8f), Y(-10f, h0 - 0.8f))
+            shape.close()
+            c.drawPath(shape, fill)
+        }
+        // legs tucked back under the tail
+        line.strokeWidth = 1.2f * u
+        line.color = a(DEEP, alpha)
+        c.drawLine(X(-3f, -4f), Y(-3f, -4f), X(-10f, -5.5f), Y(-10f, -5.5f), line)
+        c.drawLine(X(-1f, -4.2f), Y(-1f, -4.2f), X(-8f, -6f), Y(-8f, -6f), line)
+
+        // body: rounded back, full pale breast
+        shape.reset()
+        shape.moveTo(X(9f, 2.5f), Y(9f, 2.5f))
+        shape.cubicTo(X(3f, 6f), Y(3f, 6f), X(-8f, 4f), Y(-8f, 4f), X(-12f, 1f), Y(-12f, 1f))
+        shape.cubicTo(X(-9f, -3f), Y(-9f, -3f), X(-2f, -6f), Y(-2f, -6f), X(6f, -4f), Y(6f, -4f))
+        shape.cubicTo(X(9f, -3f), Y(9f, -3f), X(10f, 0f), Y(10f, 0f), X(9f, 2.5f), Y(9f, 2.5f))
+        shape.close()
+        fill.shader = android.graphics.LinearGradient(X(0f, 6f), Y(0f, 6f), X(0f, -6f), Y(0f, -6f),
+            intArrayOf(a(GOLD, alpha), a(YELLOW, alpha), a(LIGHT, alpha)), floatArrayOf(0f, 0.45f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        c.drawPath(shape, fill)
+        // head with a sloped forehead
+        shape.reset()
+        shape.moveTo(X(6f, 4.2f), Y(6f, 4.2f))
+        shape.cubicTo(X(9f, 7.2f), Y(9f, 7.2f), X(13.5f, 6f), Y(13.5f, 6f), X(14f, 2.8f), Y(14f, 2.8f))
+        shape.cubicTo(X(14f, 0f), Y(14f, 0f), X(10f, -1f), Y(10f, -1f), X(7f, 0.5f), Y(7f, 0.5f))
+        shape.close()
+        fill.shader = android.graphics.LinearGradient(X(10f, 7f), Y(10f, 7f), X(10f, -1f), Y(10f, -1f),
+            a(GOLD, alpha), a(YELLOW, alpha), android.graphics.Shader.TileMode.CLAMP)
+        c.drawPath(shape, fill)
+        // conical beak
+        fill.shader = null
         fill.color = a(BEAK, alpha)
         shape.reset()
-        shape.moveTo(cx - 1.6f * u, cy - 11f * u); shape.lineTo(cx, cy - 7.5f * u); shape.lineTo(cx + 1.6f * u, cy - 11f * u); shape.close()
+        shape.moveTo(X(13.6f, 4f), Y(13.6f, 4f)); shape.lineTo(X(19f, 2.6f), Y(19f, 2.6f)); shape.lineTo(X(13.6f, 1.6f), Y(13.6f, 1.6f)); shape.close()
         c.drawPath(shape, fill)
+        line.strokeWidth = 0.5f * u; line.color = a(DEEP, alpha)
+        c.drawLine(X(13.8f, 2.8f), Y(13.8f, 2.8f), X(18.5f, 2.6f), Y(18.5f, 2.6f), line)
+        // eye with a glint
+        fill.color = a(EYE, alpha)
+        c.drawCircle(X(11.2f, 4f), Y(11.2f, 4f), 1.15f * u, fill)
+        fill.color = a(0xFFFFFFFF.toInt(), 0.9f * alpha)
+        c.drawCircle(X(11.5f, 4.35f), Y(11.5f, 4.35f), 0.38f * u, fill)
+
+        wing(near = true)                                    // near wing, over the body
     }
 
     private fun spawnSparkles(x: Float, y: Float, n: Int, speed: Float, spread: Float, dirX: Float = 0f, dirY: Float = 0f) {
@@ -533,9 +604,10 @@ class LoopGlowView(context: Context) : View(context) {
         if (level < 0.01f && sparkles.isEmpty()) { level = 0f; return }
 
         angle = (angle - 132f * dt) % 360f
-        m.setRotate(angle, width / 2f, height / 2f)
+        if (!track()) { postInvalidateOnAnimation(); return }
+        m.setRotate(angle, ox + cw / 2f, oy + ch / 2f)
         shader?.setLocalMatrix(m)
-        rect.set(0f, 0f, width.toFloat(), height.toFloat())
+        rect.set(ox, oy, ox + cw.toFloat(), oy + ch.toFloat())
         val u = unit()
         val pmm = pm
 
@@ -558,38 +630,41 @@ class LoopGlowView(context: Context) : View(context) {
                 p.alpha = (al * level * 255).toInt()
                 c.drawRoundRect(rect, radius, radius, p)
             }
-            // 3) no stop: the bird carries straight on, curving in toward the middle
-            //    and flying out of the screen at you
+            // 3) no stop: the bird carries on, dips with its weight, then powers out of
+            //    the screen toward you, speeding up all the way
             if (intro && pmm != null) {
                 val x = ((t - lapSecs) / exitSecs).coerceIn(0f, 1f)
                 pmm.getPosTan((perim * startFrac) % perim, pos, tan)
                 val p0x = pos[0]; val p0y = pos[1]
-                val v = perim / lapSecs * exitSecs        // same speed it was flying
-                val c1x = p0x + tan[0] * v * 0.35f; val c1y = p0y + tan[1] * v * 0.35f
-                val ex = width * 0.56f; val ey = height * 0.5f
-                val c2x = ex + (c1x - ex) * 0.25f; val c2y = ey + (c1y - ey) * 0.25f
-                val s = 1f - x
-                val bx = s * s * s * p0x + 3 * s * s * x * c1x + 3 * s * x * x * c2x + x * x * x * ex
-                val by = s * s * s * p0y + 3 * s * s * x * c1y + 3 * s * x * x * c2y + x * x * x * ey
-                var dx = 3 * s * s * (c1x - p0x) + 6 * s * x * (c2x - c1x) + 3 * x * x * (ex - c2x)
-                var dy = 3 * s * s * (c1y - p0y) + 6 * s * x * (c2y - c1y) + 3 * x * x * (ey - c2y)
+                val v = perim / lapSecs * exitSecs
+                val c1x = p0x + tan[0] * v * 0.3f; val c1y = p0y + tan[1] * v * 0.3f
+                val ex = ox + cw * 0.56f; val ey = oy + ch * 0.45f
+                val c2x = ex + (c1x - ex) * 0.3f; val c2y = ey + (c1y - ey) * 0.3f + ch * 0.25f
+                // progress along the curve: keeps its lap speed at first, then accelerates
+                val pr = 0.3f * x + 0.7f * x * x * x
+                val s = 1f - pr
+                val bx = s * s * s * p0x + 3 * s * s * pr * c1x + 3 * s * pr * pr * c2x + pr * pr * pr * ex
+                var by = s * s * s * p0y + 3 * s * s * pr * c1y + 3 * s * pr * pr * c2y + pr * pr * pr * ey
+                by += ch * 0.06f * kotlin.math.sin(Math.PI.toFloat() * x) * (1f - x)    // sags under its own weight
+                var dx = 3 * s * s * (c1x - p0x) + 6 * s * pr * (c2x - c1x) + 3 * pr * pr * (ex - c2x)
+                var dy = 3 * s * s * (c1y - p0y) + 6 * s * pr * (c2y - c1y) + 3 * pr * pr * (ey - c2y)
                 val dl = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(0.001f)
                 dx /= dl; dy /= dl
-                // turns to face you while it comes in, then rushes out of the screen
-                val turn = (x / 0.45f).coerceIn(0f, 1f)
-                val grow = Math.pow(6.0, (x * x).toDouble()).toFloat()
-                val fade = if (x < 0.7f) 1f else (1f - (x - 0.7f) / 0.3f).coerceIn(0f, 1f)
-                drawBirdTop(c, bx, by, dx, dy, u * grow, t, (1f - turn) * fade)
-                drawBirdFront(c, bx, by, u * 0.75f * grow, t, turn * fade)
-                if (x < 0.6f) spawnSparkles(bx, by, 2, 40f, 0.6f, -dx, -dy)
-                if (!burst && x > 0.62f) {
+                val turn = (x / 0.35f).coerceIn(0f, 1f)
+                val grow = 1f + 11f * x * x * x                      // rushes at you faster and faster
+                val fade = if (x < 0.78f) 1f else (1f - (x - 0.78f) / 0.22f).coerceIn(0f, 1f)
+                val flapRate = 17f + 14f * x                         // powerful, quickening wingbeats
+                drawBirdTop(c, bx, by, dx, dy, u * (1f + 0.4f * turn), t, (1f - turn) * fade)
+                drawBirdSide(c, bx, by, dx, dy, u * 0.9f * grow, t, flapRate, turn * fade)
+                if (x < 0.7f) spawnSparkles(bx, by, 2, 40f, 0.6f, -dx, -dy)
+                if (!burst && x > 0.8f) {
                     burst = true
-                    spawnSparkles(bx, by, 90, 260f, 1f)
+                    spawnSparkles(bx, by, 90, 280f, 1f)
                 }
-                if (x > 0.6f) {
-                    val fx = (x - 0.6f) / 0.4f
-                    val r = (maxOf(width, height) * (0.3f + 0.8f * fx)).coerceAtLeast(1f)
-                    halo.shader = android.graphics.RadialGradient(bx, by, r, intArrayOf(a(LIGHT, 0.75f * (1f - fx)), a(YELLOW, 0.35f * (1f - fx)), a(GOLD, 0f)), floatArrayOf(0f, 0.4f, 1f), android.graphics.Shader.TileMode.CLAMP)
+                if (x > 0.72f) {
+                    val fx = (x - 0.72f) / 0.28f
+                    val r = (maxOf(width, height) * (0.25f + 0.7f * fx)).coerceAtLeast(1f)
+                    halo.shader = android.graphics.RadialGradient(bx, by, r, intArrayOf(a(LIGHT, 0.6f * (1f - fx)), a(YELLOW, 0.25f * (1f - fx)), a(GOLD, 0f)), floatArrayOf(0f, 0.4f, 1f), android.graphics.Shader.TileMode.CLAMP)
                     c.drawCircle(bx, by, r, halo)
                 }
             }
