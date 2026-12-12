@@ -290,6 +290,16 @@ class LoopGlowView(context: Context) : View(context) {
             }
             if (field != v) { field = v; invalidate() }
         }
+    /** Play the bird again (e.g. when switching to another loop while one is already playing). */
+    fun replay() {
+        if (!active) return
+        val now = android.os.SystemClock.uptimeMillis()
+        introStart = now
+        lastFrame = now
+        level = 1f
+        burst = false
+        invalidate()
+    }
     private val d = resources.displayMetrics.density
     private val radius = 20 * d
     private var angle = 0f

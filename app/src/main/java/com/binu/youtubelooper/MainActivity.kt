@@ -1485,11 +1485,13 @@ class MainActivity : ComponentActivity() {
         if (id == videoId && a0 != null && b0 != null && startAt == null && dur > 0f) {
             // this song is already loaded: just switch to that loop
             showTab(0)
+            val switching = loopOn && playing
             a = a0; b = b0; loopOn = true
             seek(a0)
             if (!playing) togglePlay()
             expandedId = null
             refresh(); renderFavs()
+            if (switching) loopGlow.replay()
             return
         }
         val token = ++loadToken
@@ -1767,12 +1769,14 @@ class MainActivity : ComponentActivity() {
         val start = chapters[i].start
         val end = if (i + 1 < chapters.size) chapters[i + 1].start else dur
         if (end <= start) return
+        val switching = loopOn && playing
         a = start
         b = end
         loopOn = true
         seek(start)
         if (!playing) togglePlay()
         refresh()
+        if (switching) loopGlow.replay()
         toast("Looping: ${chapters[i].title.ifBlank { "chapter ${i + 1}" }}")
     }
 
@@ -2283,12 +2287,14 @@ class MainActivity : ComponentActivity() {
         loops.forEachIndexed { i, l ->
             val active = loopOn && a == l.a && b == l.b
             val chip = key(loopLabel(l), if (active) Colors.MARK else Colors.MARK_DARK, 48, 17f) {
+                val switching = loopOn && playing
                 a = l.a
                 b = l.b
                 loopOn = true
                 seek(l.a)
                 if (!playing) togglePlay()
                 refresh()
+                if (switching) loopGlow.replay()
             }.apply {
                 setPadding(18.dp, 0, 18.dp, 0)
                 if (active) setTextColor(Colors.MARK_INK)
