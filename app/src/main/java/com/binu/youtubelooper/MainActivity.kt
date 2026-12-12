@@ -667,14 +667,24 @@ class MainActivity : ComponentActivity() {
         toABig = iconKey(R.drawable.ic_to_a, iconDp = 40, text = "A") { backToA() }.apply {
             txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             txt.typeface = Typeface.DEFAULT_BOLD
-            // hold: back to the very beginning of the song
-            setOnLongClickListener {
-                if (!ready()) return@setOnLongClickListener true
+            // hold for a full second: back to the very beginning of the song.
+            // (Android's normal long-press is very short, so a slow wet tap was counting as a hold.)
+            var restarted = false
+            val restart = Runnable {
+                if (!ready()) return@Runnable
+                restarted = true
                 performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 userSeek(0f)
                 if (!playing) togglePlay()
                 toast("Back to the start")
-                true
+            }
+            setOnTouchListener { _, e ->
+                when (e.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> { restarted = false; ui.postDelayed(restart, 1000) }
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> ui.removeCallbacks(restart)
+                }
+                // after a restart, swallow the lift so it doesn't also jump to A
+                restarted && e.actionMasked == android.view.MotionEvent.ACTION_UP
             }
         }
         r1 = keyRow(12, toABig, playBtn, loopBtn)
