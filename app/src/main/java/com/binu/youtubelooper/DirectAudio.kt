@@ -52,7 +52,8 @@ object DirectAudio {
             compareByDescending<AudioStream> {
                 it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL
             }
-                .thenByDescending { it.format == MediaFormat.M4A }
+                // prefer Opus (about 160 kbps, YouTube's best), then highest bitrate
+                .thenByDescending { it.format == MediaFormat.WEBMA_OPUS || it.format == MediaFormat.OPUS || it.format == MediaFormat.WEBMA }
                 .thenByDescending { it.averageBitrate }
         ).first()
         return best
