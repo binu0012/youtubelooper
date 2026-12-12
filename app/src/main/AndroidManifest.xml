@@ -17,7 +17,7 @@
     </queries>
 
     <application
-        android:label="YouTube Looper"
+        android:label="LoopTube"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="true"
@@ -34,7 +34,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- Shows up in the Share menu of YouTube / YouTube Music -->
-            <intent-filter android:label="Loop in YouTube Looper">
+            <intent-filter android:label="Loop in LoopTube">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />

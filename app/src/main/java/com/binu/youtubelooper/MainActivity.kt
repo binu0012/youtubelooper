@@ -322,13 +322,13 @@ class MainActivity : ComponentActivity() {
             val text = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
             mergeBackup(JSONObject(text))
         } catch (e: Exception) {
-            toast("That file isn't a YouTube Looper backup")
+            toast("That file isn't a LoopTube backup")
         }
     }
 
     private fun exportBackup() {
         val day = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
-        try { exportFile.launch("youtube-looper-backup-$day.json") } catch (e: Exception) { toast("Can't open the file picker") }
+        try { exportFile.launch("looptube-backup-$day.json") } catch (e: Exception) { toast("Can't open the file picker") }
     }
 
     private fun importBackup() {
@@ -347,7 +347,7 @@ class MainActivity : ComponentActivity() {
         val st = JSONObject()
         stats.forEach { (k, v) -> st.put(k, org.json.JSONArray().put(v[0]).put(v[1])) }
         return JSONObject()
-            .put("app", "YouTube Looper")
+            .put("app", "LoopTube")
             .put("version", 1)
             .put("songs", songs)
             .put("loops", loops)
@@ -357,7 +357,7 @@ class MainActivity : ComponentActivity() {
 
     /** Adds what's in the backup to what's already here; nothing gets deleted. */
     private fun mergeBackup(o: JSONObject) {
-        if (o.optString("app") != "YouTube Looper") throw IllegalArgumentException()
+        if (o.optString("app") !in setOf("LoopTube", "YouTube " + "Looper")   // also accept backups from before the rename) throw IllegalArgumentException()
         var newSongs = 0
         var newLoops = 0
         val songs = o.optJSONArray("songs") ?: org.json.JSONArray()
@@ -1286,10 +1286,10 @@ class MainActivity : ComponentActivity() {
         val aa = a
         val bb = b
         val md = android.media.MediaMetadata.Builder()
-            .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, title.ifBlank { "YouTube Looper" })
+            .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, title.ifBlank { "LoopTube" })
             .putString(
                 android.media.MediaMetadata.METADATA_KEY_ARTIST,
-                if (loopOn && aa != null && bb != null) "Looping ${fmt(aa, false)} – ${fmt(bb, false)}" else "YouTube Looper"
+                if (loopOn && aa != null && bb != null) "Looping ${fmt(aa, false)} – ${fmt(bb, false)}" else "LoopTube"
             )
         if (dur > 0f) md.putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, (dur * 1000).toLong())
         MediaHub.art?.let { md.putBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
@@ -1452,7 +1452,7 @@ class MainActivity : ComponentActivity() {
     private fun startUpdate() {
         if (updating) return
         if (!packageManager.canRequestPackageInstalls()) {
-            toast("Allow YouTube Looper to install updates, then come back and tap Update again")
+            toast("Allow LoopTube to install updates, then come back and tap Update again")
             startActivity(
                 Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName"))
             )

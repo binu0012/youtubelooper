@@ -35,7 +35,7 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk YouTubeLooper.apk
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest YouTubeLooper.apk \
-            --title "YouTube Looper (build ${{ github.run_number }})" \
+            --title "LoopTube (build ${{ github.run_number }})" \
             --notes "Tap YouTubeLooper.apk below to download, then open it to install."
 
       # If the build fails, save the log to a branch so it can be read and fixed.

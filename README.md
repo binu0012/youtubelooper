@@ -1,4 +1,4 @@
-# YouTube Looper
+# LoopTube
 
 Shower-proof A to B looper for YouTube songs. Big buttons, keyless song search, saved loops, splash lock.
 
