@@ -6,6 +6,8 @@ import android.os.Build
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import android.speech.RecognizerIntent
 import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
@@ -212,6 +214,30 @@ class MainActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
     private lateinit var col: LinearLayout
     private lateinit var searchBtn: Button
+    private lateinit var searchBar: LinearLayout
+
+    private val voice = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val text = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (res.resultCode == RESULT_OK && !text.isNullOrBlank()) {
+            if (searchOverlay.visibility != View.VISIBLE) searchOverlay.visibility = View.VISIBLE
+            ignoreText = true
+            query.setText(text)
+            query.setSelection(text.length)
+            ignoreText = false
+            doSearch()
+        }
+    }
+
+    private fun voiceSearch() {
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a song or artist")
+        try {
+            voice.launch(i)
+        } catch (e: Exception) {
+            toast("Voice search isn't available on this phone (needs the Google app)")
+        }
+    }
     private lateinit var searchOverlay: FrameLayout
     private lateinit var playerBox: FrameLayout
     private lateinit var titleRow: LinearLayout
@@ -253,6 +279,12 @@ class MainActivity : ComponentActivity() {
             setPadding(18.dp, 0, 18.dp, 0)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+        }
+
+        searchBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(searchBtn, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(key("🎤", size = 24f) { voiceSearch() }, LinearLayout.LayoutParams(72.dp, -1).apply { marginStart = 8.dp })
         }
 
         // player
@@ -365,7 +397,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         val back = key("←", size = 24f) { closeSearch() }
-        val go = key("🔍", size = 22f) { doSearch() }
+        val go = key("🎤", size = 22f) { voiceSearch() }
         modeBtn = key(if (musicMode) "Songs" else "Videos", size = 16f) {
             musicMode = !musicMode
             modeBtn.text = if (musicMode) "Songs" else "Videos"
@@ -440,7 +472,7 @@ class MainActivity : ComponentActivity() {
 
     private fun arrange(land: Boolean) {
         landscape = land
-        detach(searchBtn, playerBox, titleRow, bar, times, r1, r2, r3, r4, favSection)
+        detach(searchBar, playerBox, titleRow, bar, times, r1, r2, r3, r4, favSection)
         col.removeAllViews()
         landMain = null
         hideBars(land)
@@ -451,7 +483,7 @@ class MainActivity : ComponentActivity() {
         if (!land) {
             col.setPadding(12.dp, 12.dp, 12.dp, 32.dp)
             val w = resources.displayMetrics.widthPixels - 24.dp
-            col.add(searchBtn, height = 64.dp)
+            col.add(searchBar, height = 64.dp)
             col.add(playerBox, top = 12, height = (w * 9 / 16).coerceAtMost(420.dp))
             col.add(titleRow, top = 8, height = 56.dp)
             col.add(bar, top = 10, height = 56.dp)
@@ -465,7 +497,7 @@ class MainActivity : ComponentActivity() {
             col.setPadding(16.dp, 10.dp, 16.dp, 10.dp)
             val left = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(searchBtn, LinearLayout.LayoutParams(-1, 52.dp))
+                addView(searchBar, LinearLayout.LayoutParams(-1, 52.dp))
                 addView(playerBox, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 8.dp })
                 addView(titleRow, LinearLayout.LayoutParams(-1, 52.dp).apply { topMargin = 6.dp })
                 addView(bar, LinearLayout.LayoutParams(-1, 44.dp).apply { topMargin = 6.dp })
