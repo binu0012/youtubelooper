@@ -267,6 +267,92 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val exportFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            contentResolver.openOutputStream(uri)?.use { it.write(backupJson().toString(2).toByteArray()) }
+            toast("Exported ${favs.size} songs and ${saved.size} loops")
+        } catch (e: Exception) {
+            toast("Export failed: ${e.message}")
+        }
+    }
+
+    private val importFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val text = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+            mergeBackup(JSONObject(text))
+        } catch (e: Exception) {
+            toast("That file isn't a YouTube Looper backup")
+        }
+    }
+
+    private fun exportBackup() {
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        try { exportFile.launch("youtube-looper-backup-$day.json") } catch (e: Exception) { toast("Can't open the file picker") }
+    }
+
+    private fun importBackup() {
+        try { importFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } catch (e: Exception) { toast("Can't open the file picker") }
+    }
+
+    private fun backupJson(): JSONObject {
+        val songs = org.json.JSONArray()
+        favs.forEach { songs.put(JSONObject().put("id", it.id).put("title", it.title)) }
+        val loops = org.json.JSONArray()
+        saved.forEach {
+            loops.put(JSONObject().put("id", it.id).put("title", it.title).put("a", it.a.toDouble()).put("b", it.b.toDouble()).put("name", it.name))
+        }
+        val pls = org.json.JSONArray()
+        playlists.forEach { pls.put(JSONObject().put("name", it.name).put("ids", org.json.JSONArray(it.ids))) }
+        val st = JSONObject()
+        stats.forEach { (k, v) -> st.put(k, org.json.JSONArray().put(v[0]).put(v[1])) }
+        return JSONObject()
+            .put("app", "YouTube Looper")
+            .put("version", 1)
+            .put("songs", songs)
+            .put("loops", loops)
+            .put("playlists", pls)
+            .put("stats", st)
+    }
+
+    /** Adds what's in the backup to what's already here; nothing gets deleted. */
+    private fun mergeBackup(o: JSONObject) {
+        if (o.optString("app") != "YouTube Looper") throw IllegalArgumentException()
+        var newSongs = 0
+        var newLoops = 0
+        val songs = o.optJSONArray("songs") ?: org.json.JSONArray()
+        for (i in 0 until songs.length()) {
+            val j = songs.getJSONObject(i)
+            val id = j.getString("id")
+            if (favs.none { it.id == id }) { favs.add(Favorite(id, j.optString("title"))); newSongs++ }
+        }
+        val loops = o.optJSONArray("loops") ?: org.json.JSONArray()
+        for (i in 0 until loops.length()) {
+            val j = loops.getJSONObject(i)
+            val l = SavedLoop(j.getString("id"), j.optString("title"), j.getDouble("a").toFloat(), j.getDouble("b").toFloat(), j.optString("name"))
+            if (saved.none { it.id == l.id && abs(it.a - l.a) < 0.01f && abs(it.b - l.b) < 0.01f }) { saved.add(l); newLoops++ }
+            if (favs.none { it.id == l.id }) { favs.add(Favorite(l.id, l.title)); newSongs++ }
+        }
+        val pls = o.optJSONArray("playlists") ?: org.json.JSONArray()
+        for (i in 0 until pls.length()) {
+            val j = pls.getJSONObject(i)
+            val name = j.getString("name")
+            val ids = j.optJSONArray("ids") ?: org.json.JSONArray()
+            val p = playlists.firstOrNull { it.name.equals(name, true) } ?: Playlist(name, mutableListOf()).also { playlists.add(it) }
+            for (k in 0 until ids.length()) { val id = ids.getString(k); if (id !in p.ids) p.ids.add(id) }
+        }
+        val st = o.optJSONObject("stats")
+        st?.keys()?.forEach { k ->
+            val a = st.getJSONArray(k)
+            val cur = stats.getOrPut(k) { longArrayOf(0, 0) }
+            cur[0] = maxOf(cur[0], a.getLong(0)); cur[1] = maxOf(cur[1], a.getLong(1))
+        }
+        store.saveFavorites(favs); store.save(saved); store.savePlaylists(playlists); store.saveStats(stats)
+        renderFavs(); refresh()
+        toast("Imported $newSongs new songs and $newLoops new loops")
+    }
+
     private fun voiceSearch() {
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
@@ -1566,6 +1652,16 @@ class MainActivity : ComponentActivity() {
             addView(search, LinearLayout.LayoutParams(-1, 52.dp).apply { topMargin = 10.dp })
             addView(chipScroll, LinearLayout.LayoutParams(-1, 48.dp).apply { topMargin = 10.dp })
             addView(favList, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 12.dp })
+            // backup: save everything to a file, or bring it back
+            addView(label("Backup", 18f, bold = true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = 28.dp })
+            addView(label("Songs, loops and playlists. Offline audio isn't included.", 14f, Colors.DIM),
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = 4.dp })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(iconKey(R.drawable.ic_export, iconDp = 26, text = "Export") { exportBackup() }, LinearLayout.LayoutParams(0, -1, 1f))
+                addView(iconKey(R.drawable.ic_download, iconDp = 26, text = "Import") { importBackup() },
+                    LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = 10.dp })
+            }, LinearLayout.LayoutParams(-1, 60.dp).apply { topMargin = 10.dp })
         }
     }
 
