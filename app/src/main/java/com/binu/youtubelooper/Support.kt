@@ -287,7 +287,9 @@ object Colors {
     const val MARK_DARK = 0xFF35292A.toInt() // A and B not set yet, loop rows
     const val MARK_INK = 0xFF1E1412.toInt()
     const val DANGER = 0xFF33262A.toInt()
-    const val RED = 0xFFFF0033.toInt()       // YouTube red: seek bar only
+    const val RED = 0xFFFF0033.toInt()
+    const val GOLD = 0xFFC9A23A.toInt()      // Save loop button
+    const val GOLD_INK = 0xFF231A05.toInt()       // YouTube red: seek bar only
 }
 
 /**

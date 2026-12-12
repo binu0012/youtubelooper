@@ -600,7 +600,9 @@ class MainActivity : ComponentActivity() {
             iconKey(R.drawable.ic_forward, iconDp = 32, text = "10s", labelFirst = true) { skip(10f) }.apply { compactIcon = R.drawable.ic_ff10 })
         r4 = keyRow(10,
             iconKey(R.drawable.ic_to_a, iconDp = 26, text = "To A") { seek(a ?: 0f) },
-            iconKey(R.drawable.ic_star, iconDp = 26, text = "Save") { saveLoop() },
+            iconKey(R.drawable.ic_save_loop, Colors.GOLD, iconDp = 28, text = "Save") { saveLoop() }.apply {
+                tint(Colors.GOLD_INK); txt.setTextColor(Colors.GOLD_INK)
+            },
             iconKey(R.drawable.ic_lock, iconDp = 26, text = "Lock") { lockOverlay.visibility = View.VISIBLE; hideKeyboard() })
 
         // this song's saved loops, right under the controls
