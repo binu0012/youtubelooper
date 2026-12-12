@@ -1568,6 +1568,8 @@ class MainActivity : ComponentActivity() {
         }
         val token = ++loadToken
         showTab(0)
+        seekTarget = null
+        if (preRollMuted) { player?.unMute(); preRollMuted = false }
         videoId = id
         expandedId = null // close any open song in My songs
         val stat = stats.getOrPut(id) { longArrayOf(0, 0) }
