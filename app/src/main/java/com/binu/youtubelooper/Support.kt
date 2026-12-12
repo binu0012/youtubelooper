@@ -247,44 +247,102 @@ object Colors {
 }
 
 /**
- * Keeps the app alive (with a small notification) while music plays,
- * so the loop keeps going if the screen turns off.
+ * Media controls: the notification and lock-screen player.
+ * The activity fills in the state; the notification buttons send actions back.
  */
-class PlaybackService : Service() {
+object MediaHub {
+    var session: android.media.session.MediaSession? = null
+    var title = ""
+    var playing = false
+    var loopOn = false
+    var art: android.graphics.Bitmap? = null
+    var onAction: ((String) -> Unit)? = null
+    var serviceUp = false
     private var wake: PowerManager.WakeLock? = null
 
+    const val CHANNEL = "play"
+
+    fun channel(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Playback controls", NotificationManager.IMPORTANCE_LOW).apply {
+            setShowBadge(false)
+        })
+    }
+
+    /** Keep the CPU awake only while music actually plays. */
+    fun holdWake(ctx: Context, on: Boolean) {
+        if (on && wake == null) {
+            wake = ctx.getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "youtubelooper:play")
+                .apply { acquire(4 * 60 * 60 * 1000L) }
+        } else if (!on) {
+            wake?.let { if (it.isHeld) it.release() }
+            wake = null
+        }
+    }
+
+    private fun action(ctx: Context, name: String, code: Int) = PendingIntent.getService(
+        ctx, code, Intent(ctx, PlaybackService::class.java).setAction(name),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
+    fun build(ctx: Context): Notification {
+        val open = PendingIntent.getActivity(
+            ctx, 0, Intent(ctx, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        fun act(icon: Int, label: String, name: String, code: Int) =
+            Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(ctx, icon), label, action(ctx, name, code)).build()
+        val b = Notification.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle(title.ifBlank { "YouTube Looper" })
+            .setContentText(if (loopOn) "Looping A to B" else "YouTube Looper")
+            .setContentIntent(open)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(playing)
+            .setShowWhen(false)
+            .addAction(act(R.drawable.ic_rew10, "Back 10 seconds", "rew", 1))
+            .addAction(
+                if (playing) act(R.drawable.ic_pause, "Pause", "toggle", 2)
+                else act(R.drawable.ic_play, "Play", "toggle", 2)
+            )
+            .addAction(act(R.drawable.ic_ff10, "Forward 10 seconds", "ff", 3))
+            .addAction(act(if (loopOn) R.drawable.ic_loop_on else R.drawable.ic_loop_off, "Loop", "loop", 4))
+        art?.let { b.setLargeIcon(it) }
+        val style = Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2)
+        session?.let { style.setMediaSession(it.sessionToken) }
+        b.setStyle(style)
+        return b.build()
+    }
+
+    fun repost(ctx: Context) {
+        if (!serviceUp) return
+        try {
+            ctx.getSystemService(NotificationManager::class.java).notify(1, build(ctx))
+        } catch (e: Exception) { }
+    }
+}
+
+/** Keeps playback alive in the background and shows the media controls. */
+class PlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("play", "Playback", NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val n = Notification.Builder(this, "play")
-            .setContentTitle("YouTube Looper")
-            .setContentText(intent?.getStringExtra("title")?.ifBlank { null } ?: "Playing")
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentIntent(open)
-            .setOngoing(true)
-            .build()
+        MediaHub.channel(this)
+        val n = MediaHub.build(this)
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } else {
             startForeground(1, n)
         }
-        if (wake == null) {
-            wake = getSystemService(PowerManager::class.java)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "youtubelooper:play")
-                .apply { acquire(4 * 60 * 60 * 1000L) }
-        }
+        MediaHub.serviceUp = true
+        intent?.action?.let { a -> if (a in setOf("rew", "ff", "toggle", "loop")) MediaHub.onAction?.invoke(a) }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        wake?.let { if (it.isHeld) it.release() }
-        wake = null
+        MediaHub.serviceUp = false
+        MediaHub.holdWake(this, false)
         super.onDestroy()
     }
 }

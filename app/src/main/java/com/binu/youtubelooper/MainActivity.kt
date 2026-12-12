@@ -84,6 +84,12 @@ class MainActivity : ComponentActivity() {
     private var dur = 0f
     private var lastSeekAt = 0L
     private var jumpAt = 0L
+    private var lastStateSave = 0L
+    private lateinit var offline: Offline
+    private var downloadingId: String? = null
+    private var dlPct = 0
+    private var dlConfirmAt = 0L
+    private lateinit var dlBtn: Button
     private var serviceOn = false
     private var musicMode = true
     private var searchToken = 0
@@ -144,14 +150,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
         })
+        offline = Offline(this)
         setupPlayer()
+        setupMedia()
         renderSaved()
         renderFavs()
         renderRecent()
         refresh()
         ui.post(ticker)
         checkForUpdate()
-        handleShare(intent)
+        askNotificationPermission()
+        if (intent?.action == Intent.ACTION_SEND) handleShare(intent) else restoreState()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -159,8 +168,18 @@ class MainActivity : ComponentActivity() {
         handleShare(intent)
     }
 
+    override fun onStop() {
+        super.onStop()
+        saveState()
+    }
+
     override fun onDestroy() {
+        saveState()
         ui.removeCallbacksAndMessages(null)
+        MediaHub.onAction = null
+        MediaHub.session?.release()
+        MediaHub.session = null
+        MediaHub.holdWake(this, false)
         stopService(Intent(this, PlaybackService::class.java))
         exo.release()
         io.shutdownNow()
@@ -319,10 +338,12 @@ class MainActivity : ComponentActivity() {
 
         nowText = label("", 17f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         heartBtn = key("♡", Colors.PANEL, 56, 26f) { toggleFav() }
+        dlBtn = key("⬇", Colors.PANEL, 56, 22f) { toggleDownload() }
         titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(nowText, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(dlBtn, LinearLayout.LayoutParams(72.dp, -1).apply { marginStart = 8.dp })
             addView(heartBtn, LinearLayout.LayoutParams(72.dp, -1).apply { marginStart = 8.dp })
         }
 
@@ -784,6 +805,7 @@ class MainActivity : ComponentActivity() {
                 jumpAt = SystemClock.elapsedRealtime()
             }
             if (direct) smoothLoopVolume(aa, bb)
+            if (playing && SystemClock.elapsedRealtime() - lastStateSave > 5000) saveState()
             curText.text = fmt(now(), true)
             bar.position = now()
             bar.invalidate()
@@ -809,6 +831,162 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Jump back or forward by a few seconds. */
+    // ---------- media controls (notification + lock screen) ----------
+
+    private fun setupMedia() {
+        val ms = android.media.session.MediaSession(this, "YouTubeLooper")
+        ms.setCallback(object : android.media.session.MediaSession.Callback() {
+            override fun onPlay() { if (!playing) togglePlay() }
+            override fun onPause() { if (playing) togglePlay() }
+            override fun onSeekTo(pos: Long) { seek(pos / 1000f) }
+            override fun onSkipToNext() { skip(10f) }
+            override fun onSkipToPrevious() { skip(-10f) }
+            override fun onCustomAction(action: String, extras: Bundle?) { mediaAction(action) }
+        })
+        MediaHub.session = ms
+        MediaHub.onAction = { mediaAction(it) }
+    }
+
+    private fun mediaAction(a: String) {
+        when (a) {
+            "rew" -> skip(-10f)
+            "ff" -> skip(10f)
+            "toggle" -> togglePlay()
+            "loop" -> toggleLoop()
+        }
+        pushMedia()
+    }
+
+    private fun pushMedia(pos: Float? = null) {
+        val ms = MediaHub.session ?: return
+        if (videoId == null) return
+        MediaHub.title = title
+        MediaHub.playing = playing
+        MediaHub.loopOn = loopOn
+        ms.isActive = true
+        val st = android.media.session.PlaybackState.Builder()
+            .setActions(
+                android.media.session.PlaybackState.ACTION_PLAY or android.media.session.PlaybackState.ACTION_PAUSE or
+                    android.media.session.PlaybackState.ACTION_PLAY_PAUSE or android.media.session.PlaybackState.ACTION_SEEK_TO
+            )
+            .setState(
+                if (playing) android.media.session.PlaybackState.STATE_PLAYING else android.media.session.PlaybackState.STATE_PAUSED,
+                ((pos ?: now()) * 1000).toLong(),
+                if (playing) 1f else 0f
+            )
+            .addCustomAction(android.media.session.PlaybackState.CustomAction.Builder("rew", "Back 10s", R.drawable.ic_rew10).build())
+            .addCustomAction(android.media.session.PlaybackState.CustomAction.Builder("ff", "Forward 10s", R.drawable.ic_ff10).build())
+            .addCustomAction(
+                android.media.session.PlaybackState.CustomAction.Builder(
+                    "loop", if (loopOn) "Loop on" else "Loop off",
+                    if (loopOn) R.drawable.ic_loop_on else R.drawable.ic_loop_off
+                ).build()
+            )
+            .build()
+        ms.setPlaybackState(st)
+        val aa = a
+        val bb = b
+        val md = android.media.MediaMetadata.Builder()
+            .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, title.ifBlank { "YouTube Looper" })
+            .putString(
+                android.media.MediaMetadata.METADATA_KEY_ARTIST,
+                if (loopOn && aa != null && bb != null) "Looping ${fmt(aa, false)} – ${fmt(bb, false)}" else "YouTube Looper"
+            )
+        if (dur > 0f) md.putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, (dur * 1000).toLong())
+        MediaHub.art?.let { md.putBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
+        ms.setMetadata(md.build())
+        MediaHub.holdWake(this, playing)
+        MediaHub.repost(this)
+    }
+
+    private fun loadNotificationArt(id: String) {
+        io.execute {
+            try {
+                val off = offline.get(id)
+                val bmp = if (off?.thumb != null) BitmapFactory.decodeFile(off.thumb.path) else {
+                    val req = okhttp3.Request.Builder().url("https://i.ytimg.com/vi/$id/hqdefault.jpg").build()
+                    http.newCall(req).execute().use { r -> r.body?.byteStream()?.let { BitmapFactory.decodeStream(it) } }
+                }
+                if (bmp != null) ui.post { if (videoId == id) { MediaHub.art = bmp; pushMedia() } }
+            } catch (e: Exception) { }
+        }
+    }
+
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("state", MODE_PRIVATE)
+        if (prefs.getBoolean("askedNotif", false)) return
+        prefs.edit().putBoolean("askedNotif", true).apply()
+        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+    }
+
+    // ---------- resume where you left off ----------
+
+    private fun saveState() {
+        val id = videoId ?: return
+        lastStateSave = SystemClock.elapsedRealtime()
+        getSharedPreferences("state", MODE_PRIVATE).edit()
+            .putString("id", id)
+            .putString("title", title)
+            .putFloat("pos", now())
+            .putFloat("a", a ?: -1f)
+            .putFloat("b", b ?: -1f)
+            .putBoolean("loop", loopOn)
+            .apply()
+    }
+
+    private fun restoreState() {
+        val st = getSharedPreferences("state", MODE_PRIVATE)
+        val id = st.getString("id", null) ?: return
+        val aa = st.getFloat("a", -1f).takeIf { it >= 0f }
+        val bb = st.getFloat("b", -1f).takeIf { it >= 0f }
+        load(id, st.getString("title", "") ?: "", aa, bb, startAt = st.getFloat("pos", 0f), autoplay = false)
+        loopOn = st.getBoolean("loop", false) && aa != null && bb != null
+        refresh()
+    }
+
+    // ---------- offline songs ----------
+
+    private fun toggleDownload() {
+        val id = videoId ?: run { toast("Pick a song first"); return }
+        if (downloadingId != null) { toast("Already downloading a song…"); return }
+        if (offline.has(id)) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - dlConfirmAt > 4000) {
+                dlConfirmAt = now
+                toast("Saved offline. Tap ✓ again to remove the offline copy")
+                return
+            }
+            dlConfirmAt = 0L
+            offline.delete(id)
+            toast("Offline copy removed")
+            refresh(); renderFavs()
+            return
+        }
+        downloadingId = id
+        dlPct = 0
+        refresh()
+        val t = title
+        io.execute {
+            try {
+                val song = offline.download(id) { p -> ui.post { dlPct = p; refresh() } }
+                ui.post {
+                    downloadingId = null
+                    addSong(id, t.ifBlank { song.title })
+                    toast("Saved for offline ✓")
+                    refresh(); renderFavs()
+                }
+            } catch (e: Throwable) {
+                ui.post {
+                    downloadingId = null
+                    toast("Download failed: ${e.message ?: e.javaClass.simpleName}")
+                    refresh()
+                }
+            }
+        }
+    }
+
     private fun checkForUpdate() {
         io.execute {
             val build = Updater.newerBuild(this) ?: return@execute
@@ -855,16 +1033,17 @@ class MainActivity : ComponentActivity() {
         if (videoId == null) return
         if (direct) {
             exo.seekTo((t * 1000).toLong())
-            return
+        } else {
+            val p = player ?: return
+            p.seekTo(t)
+            cur = t
+            curAt = SystemClock.elapsedRealtime()
+            lastSeekAt = curAt
         }
-        val p = player ?: return
-        p.seekTo(t)
-        cur = t
-        curAt = SystemClock.elapsedRealtime()
-        lastSeekAt = curAt
+        pushMedia(t)
     }
 
-    private fun load(id: String, t: String, a0: Float? = null, b0: Float? = null) {
+    private fun load(id: String, t: String, a0: Float? = null, b0: Float? = null, startAt: Float? = null, autoplay: Boolean = true) {
         val token = ++loadToken
         videoId = id
         expandedId = null // close any open song in My songs
@@ -879,8 +1058,10 @@ class MainActivity : ComponentActivity() {
         b = b0
         loopOn = a0 != null && b0 != null
         dur = 0f
-        cur = a0 ?: 0f
+        val at = startAt ?: a0 ?: 0f
+        cur = at
         playing = false
+        MediaHub.art = null
         exo.stop()
         player?.pause()
         art.setImageDrawable(null)
@@ -893,12 +1074,18 @@ class MainActivity : ComponentActivity() {
         renderFavs()
         renderRecent()
         scroll.smoothScrollTo(0, 0)
+        loadNotificationArt(id)
+        val off = offline.get(id)
+        if (off != null) {
+            startLocal(off, at, autoplay)
+            return
+        }
         io.execute {
             try {
                 val r = DirectAudio.resolve(id)
-                ui.post { if (token == loadToken) startDirect(r, a0 ?: 0f) }
+                ui.post { if (token == loadToken) startDirect(r, at, autoplay) }
             } catch (e: Throwable) {
-                ui.post { if (token == loadToken) startEmbed(id, a0 ?: 0f) }
+                ui.post { if (token == loadToken) startEmbed(id, at, autoplay) }
                 val ch = DirectAudio.chapters(id)
                 ui.post { if (token == loadToken) { chapters = ch; refresh() } }
             }
@@ -906,14 +1093,14 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Ad-free: play the raw audio ourselves. */
-    private fun startDirect(r: Resolved, at: Float) {
+    private fun startDirect(r: Resolved, at: Float, autoplay: Boolean = true) {
         direct = true
         chapters = r.chapters
         if (title.isBlank()) title = r.title
         exo.setMediaSource(DirectAudio.mediaSource(r))
         exo.prepare()
         exo.seekTo((at * 1000).toLong())
-        exo.playWhenReady = true
+        exo.playWhenReady = autoplay
         playerView.visibility = View.INVISIBLE
         empty.visibility = View.GONE
         art.visibility = View.VISIBLE
@@ -922,27 +1109,47 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Fallback: YouTube's own player (may show ads). */
-    private fun startEmbed(id: String, at: Float) {
+    private fun startEmbed(id: String, at: Float, autoplay: Boolean = true) {
         direct = false
         exo.stop()
         art.visibility = View.GONE
         playerView.visibility = View.VISIBLE
         val p = player
         if (p == null) {
-            pending = { startEmbed(id, at) }
+            pending = { startEmbed(id, at, autoplay) }
             return
         }
         cur = at
         curAt = SystemClock.elapsedRealtime()
         lastSeekAt = curAt
-        p.loadVideo(id, at)
+        if (autoplay) p.loadVideo(id, at) else p.cueVideo(id, at)
         empty.visibility = View.GONE
         if (title.isBlank()) fetchTitle(id)
         refresh()
     }
 
+    /** Play a song saved on the phone. */
+    private fun startLocal(off: OfflineSong, at: Float, autoplay: Boolean) {
+        direct = true
+        chapters = off.chapters
+        if (title.isBlank()) title = off.title
+        val src = com.google.android.exoplayer2.source.ProgressiveMediaSource.Factory(
+            com.google.android.exoplayer2.upstream.DefaultDataSource.Factory(this)
+        ).createMediaSource(com.google.android.exoplayer2.MediaItem.fromUri(android.net.Uri.fromFile(off.file)))
+        exo.setMediaSource(src)
+        exo.prepare()
+        exo.seekTo((at * 1000).toLong())
+        exo.playWhenReady = autoplay
+        playerView.visibility = View.INVISIBLE
+        empty.visibility = View.GONE
+        art.visibility = View.VISIBLE
+        off.thumb?.let { f -> BitmapFactory.decodeFile(f.path)?.let { art.setImageBitmap(it) } }
+        refresh()
+    }
+
     private fun updateService() {
-        val want = playing && videoId != null
+        // once a song has played, keep the controls up (also while paused)
+        val want = videoId != null && (playing || serviceOn)
         if (want == serviceOn) return
         val i = Intent(this, PlaybackService::class.java).putExtra("title", title)
         try {
@@ -1051,6 +1258,15 @@ class MainActivity : ComponentActivity() {
         durText.text = if (dur > 0) fmt(dur, false) else ""
         nowText.text = title
         renderLoopChips()
+        val vid = videoId
+        dlBtn.text = when {
+            vid != null && vid == downloadingId -> "$dlPct%"
+            vid != null && offline.has(vid) -> "✓"
+            else -> "⬇"
+        }
+        dlBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (vid != null && vid == downloadingId) 15f else 22f)
+        dlBtn.setTextColor(if (vid != null && offline.has(vid)) Colors.ACC else Colors.INK)
+        pushMedia()
         val ri = recent.indexOfFirst { it.id == videoId && it.title.isBlank() }
         if (ri >= 0 && title.isNotBlank()) {
             recent[ri] = recent[ri].copy(title = title)
@@ -1126,11 +1342,13 @@ class MainActivity : ComponentActivity() {
             val playing = f.id == videoId
             val expanded = loops.isNotEmpty() && expandedId == f.id
             val name = f.title.ifBlank { f.id }
-            val sub = when {
+            val loopText = when {
                 loops.isEmpty() -> null
                 expanded -> "▾  Tap again to play whole song"
                 else -> "▸  ${loops.size} loop${if (loops.size == 1) "" else "s"}"
             }
+            val sub = listOfNotNull(loopText, if (offline.has(f.id)) "✓ Offline" else null)
+                .joinToString("   ").ifBlank { null }
             val card = songCard("♥  $name", sub, playing) {
                 // songs with loops: first tap shows the loops, next tap plays from the start
                 if (loops.isNotEmpty() && expandedId != f.id) {

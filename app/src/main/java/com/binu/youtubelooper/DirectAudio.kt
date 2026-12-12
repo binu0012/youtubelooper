@@ -31,6 +31,19 @@ object DirectAudio {
     /** Network work: call off the main thread. */
     fun resolve(id: String): Resolved {
         val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+        val best = pickBest(info)
+        val manifest = try {
+            best.itagItem?.let {
+                YoutubeProgressiveDashManifestCreator.fromProgressiveStreamingUrl(best.content, it, info.duration)
+            }
+        } catch (e: Exception) {
+            null
+        }
+        val thumb = info.thumbnails.maxByOrNull { it.height }?.url
+        return Resolved(id, best.content, manifest, info.name ?: "", thumb, chaptersOf(info))
+    }
+
+    fun pickBest(info: StreamInfo): AudioStream {
         val streams = info.audioStreams.filter {
             it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
         }
@@ -42,15 +55,7 @@ object DirectAudio {
                 .thenByDescending { it.format == MediaFormat.M4A }
                 .thenByDescending { it.averageBitrate }
         ).first()
-        val manifest = try {
-            best.itagItem?.let {
-                YoutubeProgressiveDashManifestCreator.fromProgressiveStreamingUrl(best.content, it, info.duration)
-            }
-        } catch (e: Exception) {
-            null
-        }
-        val thumb = info.thumbnails.maxByOrNull { it.height }?.url
-        return Resolved(id, best.content, manifest, info.name ?: "", thumb, chaptersOf(info))
+        return best
     }
 
     fun chaptersOf(info: StreamInfo): List<Chapter> = try {
