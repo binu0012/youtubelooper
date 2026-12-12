@@ -513,7 +513,7 @@ class MainActivity : ComponentActivity() {
 
     private fun section(title: String, list: LinearLayout) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        addView(label(title, 20f, bold = true))
+        addView(label(title, 20f, bold = true).apply { typeface = Fonts.serifBold })
         addView(list, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8.dp })
     }
 
@@ -615,7 +615,7 @@ class MainActivity : ComponentActivity() {
         }
         playerBox.addView(coverZones, FrameLayout.LayoutParams(-1, -1))
 
-        nowText = label("", 17f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        nowText = label("", 18f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; typeface = Fonts.serifBold }
         heartBtn = iconKey(R.drawable.ic_heart_border, Colors.PANEL, 28) { toggleFav() }
         dlBtn = iconKey(R.drawable.ic_download, Colors.PANEL, 28) { toggleDownload() }
         plBtn = iconKey(R.drawable.ic_playlist_add, Colors.PANEL, 28) { videoId?.let { pickPlaylists(it, title) } ?: toast("Pick a song first") }
@@ -833,7 +833,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(iconKey(R.drawable.ic_back, iconDp = 28) { chaptersOverlay.visibility = View.GONE }, LinearLayout.LayoutParams(64.dp, 64.dp))
-            addView(label("Chapters", 22f, bold = true), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 16.dp })
+            addView(label("Chapters", 22f, bold = true).apply { typeface = Fonts.serifBold }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 16.dp })
         }, LinearLayout.LayoutParams(-1, 64.dp))
         chapterRows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1357,7 +1357,8 @@ class MainActivity : ComponentActivity() {
         val texts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(label("Continue where you left off", 14f, Colors.DIM))
-            addView(label(t.ifBlank { "Your last song" }, 18f, bold = true).apply {
+            addView(label(t.ifBlank { "Your last song" }, 19f, bold = true).apply {
+                typeface = Fonts.serifBold
                 maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 2.dp })
             addView(label(details, 15f, Colors.DIM), LinearLayout.LayoutParams(-1, -2).apply { topMargin = 4.dp })
@@ -1919,7 +1920,7 @@ class MainActivity : ComponentActivity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(label("My songs", 20f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(label("My songs", 20f, bold = true).apply { typeface = Fonts.serifBold }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(sortBtn, LinearLayout.LayoutParams(-2, 48.dp))
         }
         val search = EditText(this).apply {
@@ -1958,7 +1959,7 @@ class MainActivity : ComponentActivity() {
             addView(chipScroll, LinearLayout.LayoutParams(-1, 48.dp).apply { topMargin = 10.dp })
             addView(favList, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 12.dp })
             // backup: save everything to a file, or bring it back
-            addView(label("Backup", 18f, bold = true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = 28.dp })
+            addView(label("Backup", 18f, bold = true).apply { typeface = Fonts.serifBold }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 28.dp })
             addView(label("Songs, loops and playlists. Offline audio isn't included.", 14f, Colors.DIM),
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = 4.dp })
             addView(LinearLayout(this@MainActivity).apply {
@@ -2181,6 +2182,7 @@ class MainActivity : ComponentActivity() {
                         true
                     }
                     addView(label(loopLabel(l), 18f, bold = true).apply {
+                        typeface = Fonts.serifBold
                         leadIcon(R.drawable.ic_loop_on, Colors.INK, 22)   // same colour as the text
                         maxLines = 2
                         ellipsize = TextUtils.TruncateAt.END
@@ -2492,6 +2494,7 @@ class MainActivity : ComponentActivity() {
             setPadding(108.dp, 12.dp, 16.dp, 12.dp)
             minimumHeight = 80.dp
             addView(label(title, 17f, ink, bold = true).apply {
+                typeface = Fonts.serifBold
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
                 includeFontPadding = false
@@ -2532,6 +2535,7 @@ class MainActivity : ComponentActivity() {
             isFocusable = true
             setOnClickListener { click() }
             addView(label(title, 17f, Colors.INK, bold = true).apply {
+                typeface = Fonts.serifBold
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
                 includeFontPadding = false
@@ -2677,7 +2681,7 @@ class MainActivity : ComponentActivity() {
             }
             val texts = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(label(r.title, 17f, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+                addView(label(r.title, 17f, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; typeface = Fonts.serifBold })
                 addView(label(r.sub, 14f, Colors.DIM).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
             }
             val item = LinearLayout(this).apply {

@@ -767,15 +767,20 @@ class CenteredSmallSpan(private val small: Float, private val big: Float) : andr
     override fun updateMeasureState(tp: android.text.TextPaint) = apply(tp)
 }
 
-/** App fonts: Lora, regular and bold. Set up once when the app starts. */
+/**
+ * App fonts. Lora (serif) for the important things: song names, loop names, section titles.
+ * The phone's regular sans-serif for everything else (buttons, chips, times, search).
+ */
 object Fonts {
-    var regular: android.graphics.Typeface = android.graphics.Typeface.SERIF
-    var bold: android.graphics.Typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
+    var regular: android.graphics.Typeface = android.graphics.Typeface.DEFAULT
+    var bold: android.graphics.Typeface = android.graphics.Typeface.DEFAULT_BOLD
+    var serif: android.graphics.Typeface = android.graphics.Typeface.SERIF
+    var serifBold: android.graphics.Typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
     fun init(ctx: Context) {
         try {
             val family = ctx.resources.getFont(R.font.serif)
-            regular = android.graphics.Typeface.create(family, android.graphics.Typeface.NORMAL)
-            bold = android.graphics.Typeface.create(family, android.graphics.Typeface.BOLD)
+            serif = android.graphics.Typeface.create(family, android.graphics.Typeface.NORMAL)
+            serifBold = android.graphics.Typeface.create(family, android.graphics.Typeface.BOLD)
         } catch (e: Exception) { }
     }
 }
