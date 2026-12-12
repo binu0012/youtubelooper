@@ -1042,6 +1042,7 @@ class MainActivity : ComponentActivity() {
                 true
             )
             .build()
+        exo.setSeekParameters(com.google.android.exoplayer2.SeekParameters.EXACT) // land exactly on A
         exo.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!direct) return
@@ -1058,6 +1059,7 @@ class MainActivity : ComponentActivity() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (!direct) return
                 if (state == Player.STATE_READY && exo.duration != C.TIME_UNSET) dur = exo.duration / 1000f
+                if (state == Player.STATE_READY) fixStart()
                 if (state == Player.STATE_ENDED) {
                     val aa = a
                     if (loopOn && aa != null) { seek(aa); exo.play() } else { playing = false; updateService() }
@@ -1088,6 +1090,7 @@ class MainActivity : ComponentActivity() {
                 if (direct) return
                 playing = state == PlayerConstants.PlayerState.PLAYING
                 if (playing) curAt = SystemClock.elapsedRealtime()
+                if (playing) ui.postDelayed({ fixStart() }, 400) // YouTube's player can start a bit early
                 if (state == PlayerConstants.PlayerState.ENDED && loopOn && a != null) {
                     youTubePlayer.seekTo(a!!); youTubePlayer.play()
                 }
@@ -1160,6 +1163,15 @@ class MainActivity : ComponentActivity() {
         }
         v = v.coerceIn(0f, 1f)
         if (abs(exo.volume - v) > 0.01f) exo.volume = v
+    }
+
+    private var startTarget: Float? = null
+
+    /** If a song started noticeably before where it should (A, or the resume spot), nudge it there once. */
+    private fun fixStart() {
+        val target = startTarget ?: return
+        startTarget = null
+        if (now() < target - 0.25f) seek(target)
     }
 
     /** Back to A (or the start if A isn't set), and keep playing. */
@@ -1467,6 +1479,7 @@ class MainActivity : ComponentActivity() {
         loopOn = a0 != null && b0 != null
         dur = 0f
         val at = startAt ?: a0 ?: 0f
+        startTarget = if (at > 0.5f) at else null
         cur = at
         playing = false
         MediaHub.art = null
