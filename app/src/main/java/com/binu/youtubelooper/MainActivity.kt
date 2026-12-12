@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
         saved.asReversed().forEach { l -> if (favs.none { it.id == l.id }) favs.add(Favorite(l.id, l.title)) }
         store.saveFavorites(favs)
         history = store.history()
+        recent = store.recent()
         try { NewPipe.init(OkDownloader()) } catch (e: Exception) { }
 
         setContentView(buildUi())
@@ -143,6 +144,7 @@ class MainActivity : ComponentActivity() {
         setupPlayer()
         renderSaved()
         renderFavs()
+        renderRecent()
         refresh()
         ui.post(ticker)
         handleShare(intent)
@@ -253,6 +255,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var unlockBtn: Button
     private var landMain: LinearLayout? = null
     private var landscape = false
+    private var arrangedPlayer = false
+    private var recent = mutableListOf<Favorite>()
+    private lateinit var recentList: LinearLayout
+    private lateinit var recentSection: LinearLayout
+    private lateinit var homeHint: TextView
 
     private fun keyRow(gap: Int, vararg views: View) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -300,7 +307,7 @@ class MainActivity : ComponentActivity() {
             visibility = View.GONE
         }
         playerBox.addView(art, FrameLayout.LayoutParams(-1, -1))
-        empty = label("Search for a song to start", 17f, Colors.DIM).apply { gravity = Gravity.CENTER }
+        empty = label("Loading…", 17f, Colors.DIM).apply { gravity = Gravity.CENTER }
         playerBox.addView(empty, FrameLayout.LayoutParams(-1, -1))
 
         nowText = label("", 17f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
@@ -351,6 +358,11 @@ class MainActivity : ComponentActivity() {
 
         favList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         favSection = section("My songs", favList)
+        recentList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        recentSection = section("Recently played", recentList)
+        homeHint = label("Search or tap 🎤 to find a song.\nSongs you play show up here.", 18f, Colors.DIM).apply {
+            gravity = Gravity.CENTER
+        }
 
         buildSearchOverlay()
         root.addView(searchOverlay, FrameLayout.LayoutParams(-1, -1))
@@ -483,7 +495,8 @@ class MainActivity : ComponentActivity() {
 
     private fun arrange(land: Boolean) {
         landscape = land
-        detach(searchBar, playerBox, titleRow, bar, times, loopStrip, r1, r2, r3, r4, favSection)
+        detach(searchBar, playerBox, titleRow, bar, times, loopStrip, r1, r2, r3, r4, favSection, recentSection, homeHint)
+        arrangedPlayer = videoId != null
         col.removeAllViews()
         landMain = null
         hideBars(land)
@@ -497,18 +510,26 @@ class MainActivity : ComponentActivity() {
             col.setPadding(12.dp, 12.dp, 12.dp, 32.dp)
             val w = resources.displayMetrics.widthPixels - 24.dp
             col.add(searchBar, height = 64.dp)
-            col.add(playerBox, top = 12, height = (w * 9 / 16).coerceAtMost(420.dp))
-            col.add(titleRow, top = 8, height = 56.dp)
-            col.add(bar, top = 10, height = 56.dp)
-            col.add(times, top = 4)
-            col.add(loopStrip, top = 10, height = 52.dp)
-            listOf(r1 to 96, r2 to 84, r3 to 60, r4 to 64).forEachIndexed { i, (r, h) ->
-                sizeRow(r, h)
-                col.add(r, top = if (i == 0) 14 else 10, height = h.dp)
+            if (arrangedPlayer) {
+                col.add(playerBox, top = 12, height = (w * 9 / 16).coerceAtMost(420.dp))
+                col.add(titleRow, top = 8, height = 56.dp)
+                col.add(bar, top = 10, height = 56.dp)
+                col.add(times, top = 4)
+                col.add(loopStrip, top = 10, height = 52.dp)
+                listOf(r1 to 96, r2 to 84, r3 to 60, r4 to 64).forEachIndexed { i, (r, h) ->
+                    sizeRow(r, h)
+                    col.add(r, top = if (i == 0) 14 else 10, height = h.dp)
+                }
             }
-            col.add(favSection, top = 26)
+            addLibrary()
         } else {
             col.setPadding(16.dp, 10.dp, 16.dp, 10.dp)
+            if (!arrangedPlayer) {
+                col.add(searchBar, height = 56.dp)
+                addLibrary()
+                scroll.scrollTo(0, 0)
+                return
+            }
             // top strip: small player, search, song name + heart
             val top = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -541,9 +562,16 @@ class MainActivity : ComponentActivity() {
             val h = (if (root.height > 0) root.height else resources.displayMetrics.heightPixels) - 20.dp
             col.add(main, height = h)
             landMain = main
-            col.add(favSection, top = 24)
+            addLibrary()
         }
         scroll.scrollTo(0, 0)
+    }
+
+    /** Home screen lists: what you played recently, then your saved songs. */
+    private fun addLibrary() {
+        if (!arrangedPlayer && recent.isEmpty() && favs.isEmpty()) col.add(homeHint, top = 40)
+        if (recent.isNotEmpty()) col.add(recentSection, top = if (arrangedPlayer) 26 else 20)
+        col.add(favSection, top = 26)
     }
 
     private fun hideBars(on: Boolean) {
@@ -693,6 +721,11 @@ class MainActivity : ComponentActivity() {
     private fun load(id: String, t: String, a0: Float? = null, b0: Float? = null) {
         val token = ++loadToken
         videoId = id
+        recent.removeAll { it.id == id }
+        recent.add(0, Favorite(id, t.ifBlank { favs.firstOrNull { it.id == id }?.title ?: "" }))
+        while (recent.size > 15) recent.removeAt(recent.size - 1)
+        store.saveRecent(recent)
+        val firstSong = !arrangedPlayer
         title = t
         a = a0
         b = b0
@@ -707,8 +740,10 @@ class MainActivity : ComponentActivity() {
         empty.text = "Loading…"
         empty.visibility = View.VISIBLE
         closeSearch()
+        if (firstSong) arrange(landscape)
         refresh()
         renderFavs()
+        renderRecent()
         scroll.smoothScrollTo(0, 0)
         io.execute {
             try {
@@ -849,6 +884,12 @@ class MainActivity : ComponentActivity() {
         durText.text = if (dur > 0) fmt(dur, false) else ""
         nowText.text = title
         renderLoopChips()
+        val ri = recent.indexOfFirst { it.id == videoId && it.title.isBlank() }
+        if (ri >= 0 && title.isNotBlank()) {
+            recent[ri] = recent[ri].copy(title = title)
+            store.saveRecent(recent)
+            renderRecent()
+        }
         // fill in a song's name if it was added before the name loaded
         val fi = favs.indexOfFirst { it.id == videoId && it.title.isBlank() }
         if (fi >= 0 && title.isNotBlank()) {
@@ -963,6 +1004,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun renderSaved() = renderFavs()
+
+    private fun renderRecent() {
+        recentList.removeAllViews()
+        recent.take(8).forEachIndexed { i, r ->
+            val card = songCard("▶  " + r.title.ifBlank { r.id }, null, r.id == videoId) {
+                if (r.id != videoId) load(r.id, r.title)
+            }
+            recentList.add(card, top = if (i == 0) 0 else 10)
+        }
+    }
 
     /** Chips for the playing song's saved loops. Tap one to loop it right away. */
     private fun renderLoopChips() {
