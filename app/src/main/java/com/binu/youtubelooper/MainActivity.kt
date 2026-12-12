@@ -132,8 +132,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var setBBtn: Button
     private lateinit var favList: LinearLayout
     private lateinit var heartBtn: IconKey
-    private lateinit var skipBack: View
-    private lateinit var skipFwd: View
+    private lateinit var coverZones: LinearLayout
+    private lateinit var toABig: IconKey
     private lateinit var saveBtn: IconKey
     private lateinit var lockOverlay: FrameLayout
     private lateinit var scroll: ScrollView
@@ -553,22 +553,34 @@ class MainActivity : ComponentActivity() {
         playerBox.addView(art, FrameLayout.LayoutParams(-1, -1))
         empty = label("Loading…", 17f, Colors.DIM).apply { gravity = Gravity.CENTER }
         playerBox.addView(empty, FrameLayout.LayoutParams(-1, -1))
-        // 10s back / forward floating on the cover (portrait)
-        fun overlaySkip(icon: Int, by: Float) = FrameLayout(this).apply {
-            background = RippleDrawable(
-                ColorStateList.valueOf(0x55FFFFFF),
-                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x8C000000.toInt()) },
-                null
-            )
+        // tap the cover: left = back 10s, middle = play/pause, right = forward 10s
+        fun zone(action: () -> Int?) = FrameLayout(this).apply {
+            val flash = ImageView(this@MainActivity).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x99000000.toInt()) }
+                setPadding(12.dp, 12.dp, 12.dp, 12.dp)
+                alpha = 0f
+            }
+            addView(flash, FrameLayout.LayoutParams(60.dp, 60.dp, Gravity.CENTER))
+            foreground = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, android.graphics.drawable.ColorDrawable(0xFFFFFFFF.toInt()))
             isClickable = true
-            setOnClickListener { skip(by) }
-            addView(ImageView(this@MainActivity).apply { setImageResource(icon) },
-                FrameLayout.LayoutParams(34.dp, 34.dp, Gravity.CENTER))
+            setOnClickListener {
+                val icon = action() ?: return@setOnClickListener
+                flash.setImageResource(icon)
+                flash.animate().cancel()
+                flash.alpha = 1f
+                flash.scaleX = 0.85f; flash.scaleY = 0.85f
+                flash.animate().scaleX(1f).scaleY(1f).alpha(0f).setStartDelay(250).setDuration(450).start()
+            }
         }
-        skipBack = overlaySkip(R.drawable.ic_rew10, -10f)
-        skipFwd = overlaySkip(R.drawable.ic_ff10, 10f)
-        playerBox.addView(skipBack, FrameLayout.LayoutParams(60.dp, 60.dp, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = 18.dp })
-        playerBox.addView(skipFwd, FrameLayout.LayoutParams(60.dp, 60.dp, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = 18.dp })
+        coverZones = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(zone { if (videoId == null) null else { skip(-10f); R.drawable.ic_rew10 } }, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(zone {
+                if (videoId == null) null else { togglePlay(); if (playing) R.drawable.ic_pause else R.drawable.ic_play }
+            }, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(zone { if (videoId == null) null else { skip(10f); R.drawable.ic_ff10 } }, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        playerBox.addView(coverZones, FrameLayout.LayoutParams(-1, -1))
 
         nowText = label("", 17f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         heartBtn = iconKey(R.drawable.ic_heart_border, Colors.PANEL, 28) { toggleFav() }
@@ -602,7 +614,10 @@ class MainActivity : ComponentActivity() {
         // big keys
         playBtn = iconKey(R.drawable.ic_play, iconDp = 48) { togglePlay() }
         loopBtn = iconKey(R.drawable.ic_loop_off, iconDp = 44) { toggleLoop() }
-        r1 = keyRow(12, playBtn, loopBtn)
+        toABig = iconKey(R.drawable.ic_to_a, iconDp = 40, text = "A") { backToA() }.apply {
+            txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+        }
+        r1 = keyRow(12, toABig, playBtn, loopBtn)
         setABtn = key("Set A", Colors.MARK_DARK, size = 24f) { setA() }
         setBBtn = key("Set B", Colors.MARK_DARK, size = 24f) { setB() }
         listOf(setABtn, setBBtn).forEach {
@@ -623,7 +638,6 @@ class MainActivity : ComponentActivity() {
             iconKey(R.drawable.ic_replay, iconDp = 32, text = "10s") { skip(-10f) }.apply { compactIcon = R.drawable.ic_rew10 },
             iconKey(R.drawable.ic_forward, iconDp = 32, text = "10s", labelFirst = true) { skip(10f) }.apply { compactIcon = R.drawable.ic_ff10 })
         r4 = keyRow(10,
-            iconKey(R.drawable.ic_to_a, iconDp = 26, text = "To A") { seek(a ?: 0f) },
             iconKey(R.drawable.ic_save_loop, iconDp = 28, text = "Save") { saveLoop() }.also { saveBtn = it },
             iconKey(R.drawable.ic_lock, iconDp = 26, text = "Lock") { lockOverlay.visibility = View.VISIBLE; hideKeyboard() })
 
@@ -871,9 +885,9 @@ class MainActivity : ComponentActivity() {
         col.removeAllViews()
         landMain = null
         hideBars(land)
-        // on the cover in portrait; in landscape the cover is tiny, so they stay in the button row
-        skipBack.visibility = if (land) View.GONE else View.VISIBLE
-        skipFwd.visibility = if (land) View.GONE else View.VISIBLE
+        // portrait: the cover is the play/pause + 10s pad, so the big key is "Back to A".
+        // landscape: the cover is tiny, so Play/Pause gets its own big key too.
+        playBtn.visibility = if (land) View.VISIBLE else View.GONE
         listOf(r4, r5).forEach { r -> for (k in 0 until r.childCount) (r.getChildAt(k) as? IconKey)?.compact(land) }
         for (k in 0 until r3.childCount) (r3.getChildAt(k) as? Button)?.apply {
             maxLines = 1
@@ -924,7 +938,7 @@ class MainActivity : ComponentActivity() {
             sizeRow(r1, null); sizeRow(r2, null); sizeRow(r3, null); sizeRow(r4, null); sizeRow(r5, null)
             val keysBig = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(r1, LinearLayout.LayoutParams(0, -1, 1f))
+                addView(r1, LinearLayout.LayoutParams(0, -1, 1.5f))
                 addView(r2, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = 12.dp })
             }
             // small keys: nudges + To A, Save, Lock
@@ -932,7 +946,7 @@ class MainActivity : ComponentActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 addView(r3, LinearLayout.LayoutParams(0, -1, 4f))
                 addView(r5, LinearLayout.LayoutParams(0, -1, 2f).apply { marginStart = 12.dp })
-                addView(r4, LinearLayout.LayoutParams(0, -1, 3f).apply { marginStart = 12.dp })
+                addView(r4, LinearLayout.LayoutParams(0, -1, 2f).apply { marginStart = 12.dp })
             }
             val main = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1114,6 +1128,13 @@ class MainActivity : ComponentActivity() {
         }
         v = v.coerceIn(0f, 1f)
         if (abs(exo.volume - v) > 0.01f) exo.volume = v
+    }
+
+    /** Back to A (or the start if A isn't set), and keep playing. */
+    private fun backToA() {
+        if (!ready()) return
+        seek(a ?: 0f)
+        if (!playing) togglePlay()
     }
 
     /** A jump you made yourself: landing outside the A–B section turns Loop off. */
