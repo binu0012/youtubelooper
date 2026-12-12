@@ -1708,6 +1708,7 @@ class MainActivity : ComponentActivity() {
             typeface = Fonts.regular
             setText(fmt(start, true))
             selectAll()
+            typeface = Typeface.DEFAULT   // a time: numbers stay sans-serif
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
             gravity = Gravity.CENTER
             isSingleLine = true
