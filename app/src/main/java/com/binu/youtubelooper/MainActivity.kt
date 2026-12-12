@@ -2170,7 +2170,7 @@ class MainActivity : ComponentActivity() {
                     isClickable = true
                     setOnClickListener { load(l.id, l.title.ifBlank { f.title }, l.a, l.b) }
                     addView(label(loopLabel(l), 18f, bold = true).apply {
-                        leadIcon(R.drawable.ic_loop_on, Colors.MARK, 22)
+                        leadIcon(R.drawable.ic_loop_on, Colors.INK, 22)   // same colour as the text
                         maxLines = 2
                         ellipsize = TextUtils.TruncateAt.END
                         includeFontPadding = false
