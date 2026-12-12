@@ -2325,7 +2325,7 @@ class MainActivity : ComponentActivity() {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 maxWidth = 280.dp
-                leadIcon(R.drawable.ic_loop_on, if (active) Colors.MARK_INK else Colors.MARK, 20)
+                leadIcon(R.drawable.ic_loop_on, if (active) Colors.MARK_INK else Colors.INK, 20)   // same colour as the text
             }
             // hold a loop: a red trash button pops up above it; tap it to delete
             chip.setOnLongClickListener {
