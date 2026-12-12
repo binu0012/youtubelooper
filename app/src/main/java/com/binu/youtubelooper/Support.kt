@@ -313,6 +313,7 @@ class LoopGlowView(context: Context) : View(context) {
     private class Ember(var x: Float, var y: Float, val vx: Float, val vy: Float, var life: Float, val size: Float)
     private val embers = ArrayList<Ember>()
     private val rnd = java.util.Random()
+    private val argb = android.animation.ArgbEvaluator()
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         val gold = Colors.MARK
@@ -336,7 +337,7 @@ class LoopGlowView(context: Context) : View(context) {
         val stops = intArrayOf(0xFFFFF8E0.toInt(), 0xFFFFD34D.toInt(), 0xFFFF8A00.toInt(), 0xFFFF3D00.toInt(), 0xFF8B0000.toInt())
         val f = (u.coerceIn(0f, 1f) * (stops.size - 1))
         val i = f.toInt().coerceAtMost(stops.size - 2)
-        val c = android.animation.ArgbEvaluator().evaluate(f - i, stops[i], stops[i + 1]) as Int
+        val c = argb.evaluate(f - i, stops[i], stops[i + 1]) as Int
         return (c and 0x00FFFFFF) or ((alpha.coerceIn(0f, 1f) * 255).toInt() shl 24)
     }
 
