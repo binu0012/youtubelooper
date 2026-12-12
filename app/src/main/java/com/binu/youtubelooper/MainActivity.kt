@@ -1402,7 +1402,7 @@ class MainActivity : ComponentActivity() {
             }
             val sub = listOfNotNull(loopText, if (offline.has(f.id)) "✓ Offline" else null)
                 .joinToString("   ").ifBlank { null }
-            val card = songCard("♥  $name", sub, playing) {
+            val card = songCard(name, sub, playing, thumbId = f.id) {
                 // songs with loops: first tap shows the loops, next tap plays from the start
                 if (loops.isNotEmpty() && expandedId != f.id) {
                     expandedId = f.id
@@ -1447,7 +1447,7 @@ class MainActivity : ComponentActivity() {
     private fun renderRecent() {
         recentList.removeAllViews()
         recent.take(8).forEachIndexed { i, r ->
-            val card = songCard("▶  " + r.title.ifBlank { r.id }, null, r.id == videoId) {
+            val card = songCard(r.title.ifBlank { r.id }, null, r.id == videoId, thumbId = r.id) {
                 if (r.id != videoId) load(r.id, r.title)
             }
             recentList.add(card, top = if (i == 0) 0 else 10)
@@ -1496,6 +1496,73 @@ class MainActivity : ComponentActivity() {
     }
 
     /** A song tile: name (up to 2 lines) with an optional small line under it, evenly padded. */
+    private val thumbCache = android.util.LruCache<String, android.graphics.Bitmap>(80)
+
+    /** Small cover image for a song: from the offline copy if saved, otherwise from YouTube. */
+    private fun thumbInto(id: String, iv: ImageView) {
+        iv.tag = id
+        thumbCache.get(id)?.let { iv.setImageBitmap(it); return }
+        io.execute {
+            try {
+                val off = offline.get(id)
+                val bmp = off?.thumb?.let { BitmapFactory.decodeFile(it.path) } ?: run {
+                    val req = okhttp3.Request.Builder().url("https://i.ytimg.com/vi/$id/mqdefault.jpg").build()
+                    http.newCall(req).execute().use { r -> r.body?.byteStream()?.let { BitmapFactory.decodeStream(it) } }
+                }
+                if (bmp != null) {
+                    thumbCache.put(id, bmp)
+                    ui.post { if (iv.tag == id) iv.setImageBitmap(bmp) }
+                }
+            } catch (e: Exception) { }
+        }
+    }
+
+    /** Song card with its cover on the left, fading smoothly into the card colour. */
+    private fun songCard(title: String, sub: String?, active: Boolean, thumbId: String?, click: () -> Unit): View {
+        if (thumbId == null) return songCard(title, sub, active, click)
+        val base = if (active) Colors.ACC else Colors.KEY
+        val card = FrameLayout(this).apply {
+            background = bgShape(base, 18)
+            clipToOutline = true
+            minimumHeight = 80.dp
+            foreground = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), null, bgShape(0xFFFFFFFF.toInt(), 18))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { click() }
+        }
+        val img = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        card.addView(img, FrameLayout.LayoutParams(160.dp, -1, Gravity.START))
+        thumbInto(thumbId, img)
+        val rgb = base and 0x00FFFFFF
+        val fade = View(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0x14000000 or rgb, 0x66000000 or rgb, 0xD9000000.toInt() or rgb, 0xFF000000.toInt() or rgb)
+            )
+        }
+        card.addView(fade, FrameLayout.LayoutParams(160.dp, -1, Gravity.START))
+        val ink = if (active) Colors.ACC_INK else Colors.INK
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(108.dp, 12.dp, 16.dp, 12.dp)
+            minimumHeight = 80.dp
+            addView(label(title, 17f, ink, bold = true).apply {
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                includeFontPadding = false
+                setShadowLayer(8f, 0f, 1f, 0xCC000000.toInt())
+            })
+            if (sub != null) addView(label(sub, 14f, if (active) Colors.ACC_INK else Colors.DIM).apply {
+                maxLines = 1
+                includeFontPadding = false
+                setShadowLayer(6f, 0f, 1f, 0xCC000000.toInt())
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 4.dp })
+        }
+        card.addView(texts, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
+        return card
+    }
+
     private fun songCard(title: String, sub: String?, active: Boolean, click: () -> Unit) =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
