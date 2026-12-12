@@ -802,12 +802,21 @@ class SansSpan : android.text.style.MetricAffectingSpan() {
 // numbers, including signs and halves: 1:02.3  45%  +½  −½
 private val DIGITS = Regex("[+\u2212-]?[0-9\u00BD][0-9:.,%\u00BD]*")
 
-/** Same text, with every number (times, percentages, counts) set in sans-serif. */
+/** Marks names (songs, loops, chapters, playlists): their numbers stay in Lora. */
+class KeepFontSpan
+
+fun keepFont(text: CharSequence): CharSequence =
+    android.text.SpannableString(text).apply { setSpan(KeepFontSpan(), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
+
+/** Same text, with the app's own numbers (times, percentages, ½ nudges) in sans-serif; names are left alone. */
 fun mixDigits(text: CharSequence?): CharSequence? {
     if (text == null || text.none { it.isDigit() || it == '\u00BD' }) return text
     val sb = android.text.SpannableStringBuilder(text)
+    val kept = sb.getSpans(0, sb.length, KeepFontSpan::class.java).map { sb.getSpanStart(it) until sb.getSpanEnd(it) }
     DIGITS.findAll(text).forEach { m ->
-        sb.setSpan(SansSpan(), m.range.first, m.range.last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (kept.none { m.range.first in it }) {
+            sb.setSpan(SansSpan(), m.range.first, m.range.last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
     }
     return sb
 }

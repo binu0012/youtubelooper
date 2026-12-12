@@ -240,7 +240,7 @@ class MainActivity : ComponentActivity() {
         setColor(color); cornerRadius = radius.dp.toFloat()
     }
 
-    private fun key(text: String, color: Int = Colors.KEY, height: Int = 64, size: Float = 18f, click: () -> Unit) =
+    private fun key(text: CharSequence, color: Int = Colors.KEY, height: Int = 64, size: Float = 18f, click: () -> Unit) =
         object : Button(this) {
             override fun setText(t: CharSequence?, type: BufferType?) = super.setText(mixDigits(t), BufferType.SPANNABLE)
         }.apply {
@@ -265,7 +265,7 @@ class MainActivity : ComponentActivity() {
         setTextColor(textColor)
     }
 
-    private fun label(text: String = "", size: Float = 16f, color: Int = Colors.INK, bold: Boolean = false) =
+    private fun label(text: CharSequence = "", size: Float = 16f, color: Int = Colors.INK, bold: Boolean = false) =
         object : TextView(this) {
             // words in Lora, numbers in sans-serif
             override fun setText(t: CharSequence?, type: BufferType?) = super.setText(mixDigits(t), BufferType.SPANNABLE)
@@ -857,7 +857,7 @@ class MainActivity : ComponentActivity() {
         chapters.forEachIndexed { i, ch ->
             val end = if (i + 1 < chapters.size) chapters[i + 1].start else dur
             val cur = i == currentIdx
-            val card = songCard(ch.title.ifBlank { "Chapter ${i + 1}" }, "${fmt(ch.start, false)} – ${fmt(end, false)}", cur) {
+            val card = songCard(if (ch.title.isBlank()) "Chapter ${i + 1}" else keepFont(ch.title), "${fmt(ch.start, false)} – ${fmt(end, false)}", cur) {
                 userSeek(ch.start)
                 if (!playing) togglePlay()
                 chaptersOverlay.visibility = View.GONE
@@ -1362,7 +1362,7 @@ class MainActivity : ComponentActivity() {
         val texts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(label("Continue where you left off", 15f, Colors.DIM).apply { typeface = Fonts.serif })
-            addView(label(t.ifBlank { "Your last song" }, 18f, bold = true).apply {
+            addView(label(keepFont(t.ifBlank { "Your last song" }), 18f, bold = true).apply {
                 maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 2.dp })
             addView(label(details, 15f, Colors.DIM), LinearLayout.LayoutParams(-1, -2).apply { topMargin = 4.dp })
@@ -1828,7 +1828,7 @@ class MainActivity : ComponentActivity() {
         abColor(b != null).let { (bg, ink) -> setBBtn.recolor(bg, ink) }
         abText.text = if (a == null && b == null) "" else "A ${a?.let { fmt(it, true) } ?: "–"}  B ${b?.let { fmt(it, true) } ?: "–"}"
         durText.text = if (dur > 0) fmt(dur, false) else ""
-        nowText.text = title
+        nowText.text = keepFont(title)
         nowAnim?.let { if (playing) it.resume() else it.pause() }
         val aa0 = a
         val bb0 = b
@@ -1992,10 +1992,10 @@ class MainActivity : ComponentActivity() {
         favChips.removeAllViews()
         if (favFilter.startsWith("pl:") && playlists.none { "pl:${it.name}" == favFilter }) favFilter = "all"
         val chips = mutableListOf("all" to "All", "loops" to "With loops", "offline" to "✓ Offline")
-        playlists.forEach { chips.add("pl:${it.name}" to "☰ ${it.name}") }
+        playlists.forEach { chips.add("pl:${it.name}" to it.name) }
         chips.forEachIndexed { i, (k, text) ->
             val active = favFilter == k
-            val chip = key(text, if (active) Colors.ACC else Colors.KEY, 48, 16f) {
+            val chip = key(if (k.startsWith("pl:")) keepFont("☰ $text") else text, if (active) Colors.ACC else Colors.KEY, 48, 16f) {
                 favFilter = k
                 store.putString("favFilter", k)
                 renderFavs()
@@ -2153,7 +2153,7 @@ class MainActivity : ComponentActivity() {
             }
             val sub = listOfNotNull(loopText, if (offline.has(f.id)) "✓ Offline" else null)
                 .joinToString("   ").ifBlank { null }
-            val card = songCard(name, sub, playing, thumbId = f.id) {
+            val card = songCard(keepFont(name), sub, playing, thumbId = f.id) {
                 // songs with loops: first tap shows the loops, next tap plays from the start
                 if (loops.isNotEmpty() && expandedId != f.id) {
                     expandedId = f.id
@@ -2216,7 +2216,7 @@ class MainActivity : ComponentActivity() {
         // skip the song that's playing now; it's already on screen
         val list = recent.filter { it.id != videoId }.take(8)
         list.forEachIndexed { i, r ->
-            val card = songCard(r.title.ifBlank { r.id }, null, false, thumbId = r.id) { load(r.id, r.title) }
+            val card = songCard(keepFont(r.title.ifBlank { r.id }), null, false, thumbId = r.id) { load(r.id, r.title) }
             recentList.add(card, top = if (i == 0) 0 else 10)
         }
         recentSection.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
@@ -2330,7 +2330,7 @@ class MainActivity : ComponentActivity() {
             background = bgShape(Colors.ACC, 14)
             setPadding(16.dp, 10.dp, 16.dp, 10.dp)
         }.also { bubbleText = it }
-        tv.text = if (ch != null) "$ch\n${fmt(t, false)}" else fmt(t, false)
+        tv.text = if (ch != null) android.text.SpannableStringBuilder(keepFont(ch)).append("\n").append(fmt(t, false)) else fmt(t, false)
         tv.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         val w = tv.measuredWidth
         val h = tv.measuredHeight
@@ -2347,8 +2347,8 @@ class MainActivity : ComponentActivity() {
         if (pw.isShowing) pw.update(px, py, w, h) else pw.showAtLocation(root, Gravity.NO_GRAVITY, px, py)
     }
 
-    private fun loopLabel(l: SavedLoop) =
-        l.name.ifBlank { "${fmt(l.a, true)} – ${fmt(l.b, true)}" }
+    private fun loopLabel(l: SavedLoop): CharSequence =
+        if (l.name.isNotBlank()) keepFont(l.name) else "${fmt(l.a, true)} – ${fmt(l.b, true)}"
 
     /** The chapter that exactly matches A to B, if any. */
     private fun chapterFor(aa: Float, bb: Float): Chapter? = chapters.indices.firstOrNull { i ->
@@ -2443,7 +2443,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Song card with its cover on the left, fading smoothly into the card colour. */
-    private fun songCard(title: String, sub: String?, active: Boolean, thumbId: String?, click: () -> Unit): View {
+    private fun songCard(title: CharSequence, sub: String?, active: Boolean, thumbId: String?, click: () -> Unit): View {
         if (thumbId == null) return songCard(title, sub, active, click)
         val base = if (active) Colors.CARD_ON else Colors.KEY
         val card = FrameLayout(this).apply {
@@ -2524,7 +2524,7 @@ class MainActivity : ComponentActivity() {
         return card
     }
 
-    private fun songCard(title: String, sub: String?, active: Boolean, click: () -> Unit) =
+    private fun songCard(title: CharSequence, sub: String?, active: Boolean, click: () -> Unit) =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2609,7 +2609,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun suggestRow(text: String, color: Int = Colors.INK, click: () -> Unit) =
-        key(text, Colors.PANEL, 56, 17f, click).apply {
+        key(keepFont(text), Colors.PANEL, 56, 17f, click).apply {
             setTextColor(color)
             typeface = Fonts.regular
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -2683,7 +2683,7 @@ class MainActivity : ComponentActivity() {
             }
             val texts = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(label(r.title, 17f, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+                addView(label(keepFont(r.title), 17f, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
                 addView(label(r.sub, 14f, Colors.DIM).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
             }
             val item = LinearLayout(this).apply {
