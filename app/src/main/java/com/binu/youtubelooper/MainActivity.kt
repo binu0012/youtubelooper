@@ -686,6 +686,7 @@ class MainActivity : ComponentActivity() {
         loopChips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         loopStrip = android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
+            isFillViewport = true   // lets the "no loops yet" box stretch to the full width
             addView(loopChips, android.widget.FrameLayout.LayoutParams(-2, -1))
             visibility = View.GONE
         }
@@ -2277,12 +2278,27 @@ class MainActivity : ComponentActivity() {
         chipKey = k
         loopChips.removeAllViews()
         val hasChapters = chapters.size > 1
-        loopStrip.visibility = if (loops.isEmpty() && !hasChapters) View.GONE else View.VISIBLE
+        // always shown once a song is loaded: chapters + loops, or a hint box when there are no loops
+        loopStrip.visibility = if (id == null) View.GONE else View.VISIBLE
         if (hasChapters) {
             loopChips.addView(key("Chapters", Colors.KEY, 48, 17f) { openChapters() }.apply {
                 leadIcon(R.drawable.ic_chapters, Colors.INK, 22)
                 setPadding(18.dp, 0, 18.dp, 0)
             }, LinearLayout.LayoutParams(-2, -1))
+        }
+        if (loops.isEmpty() && id != null) {
+            val hint = label("Saved Loops Will Appear Here", 15f, Colors.MARK).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(16.dp, 0, 16.dp, 0)
+                background = GradientDrawable().apply {
+                    cornerRadius = 18.dp.toFloat()
+                    setStroke(2.dp, Colors.MARK, 8.dp.toFloat(), 6.dp.toFloat())   // dashed gold outline
+                }
+                minWidth = 200.dp
+            }
+            loopChips.addView(hint, LinearLayout.LayoutParams(0, -1, 1f).apply { if (hasChapters) marginStart = 10.dp })
         }
         loops.forEachIndexed { i, l ->
             val active = loopOn && a == l.a && b == l.b

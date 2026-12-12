@@ -330,6 +330,7 @@ class LoopGlowView(context: Context) : View(context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val halo = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape = android.graphics.Path()
     private var burst = false
 
@@ -633,6 +634,17 @@ class LoopGlowView(context: Context) : View(context) {
         rect.set(ox, oy, ox + cw.toFloat(), oy + ch.toFloat())
         val u = unit()
         val pmm = pm
+        // dim the cover while the bird performs, so it stands out
+        if (intro) {
+            val total = lapSecs + exitSecs
+            val dim = when {
+                t < 0.12f -> t / 0.12f
+                t > total - 0.3f -> ((total - t) / 0.3f).coerceIn(0f, 1f)
+                else -> 1f
+            }
+            dimPaint.color = a(0xFF000000.toInt(), 0.5f * dim)
+            c.drawRoundRect(rect, radius, radius, dimPaint)
+        }
 
         if (intro && t < lapSecs && pmm != null) {
             // 1) one steady lap: the golden border appears right behind the bird
@@ -661,7 +673,7 @@ class LoopGlowView(context: Context) : View(context) {
                 val p0x = pos[0]; val p0y = pos[1]
                 val v = perim / 1.1f * exitSecs   // fly-out shape tuned and kept as it was
                 val c1x = p0x + tan[0] * v * 0.3f; val c1y = p0y + tan[1] * v * 0.3f
-                val ex = ox + cw * 0.56f; val ey = oy + ch * 0.45f
+                val ex = ox + cw * 0.9f; val ey = oy + ch * 0.45f   // off toward the right
                 val c2x = ex + (c1x - ex) * 0.3f; val c2y = ey + (c1y - ey) * 0.3f + ch * 0.25f
                 // progress along the curve: keeps its lap speed at first, then accelerates
                 val pr = 0.3f * x + 0.7f * x * x * x
