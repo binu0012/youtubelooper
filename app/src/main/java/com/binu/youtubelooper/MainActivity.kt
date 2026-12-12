@@ -2171,7 +2171,7 @@ class MainActivity : ComponentActivity() {
                     setOnClickListener { load(l.id, l.title.ifBlank { f.title }, l.a, l.b) }
                     setOnLongClickListener { v ->
                         v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                        showLoopActions(v, { renameLoop(l) }, { deleteLoop(l) })
+                        showLoopActions(v, { renameLoop(l) }, { updateLoop(l) }, { deleteLoop(l) })
                         true
                     }
                     addView(label(loopLabel(l), 18f, bold = true).apply {
@@ -2211,12 +2211,12 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Small floating red trash button above a view. */
-    /** Floating round buttons above a loop: pencil (rename) and red trash (delete). */
-    private fun showLoopActions(anchor: View, onRename: () -> Unit, onDelete: () -> Unit) {
+    /** Floating round buttons above a loop: pencil (rename), gold arrows (update to current A–B), red trash (delete). */
+    private fun showLoopActions(anchor: View, onRename: () -> Unit, onUpdate: () -> Unit, onDelete: () -> Unit) {
         val size = 64.dp
         val gap = 14.dp
         lateinit var pw: android.widget.PopupWindow
-        fun round(color: Int, icon: Int, click: () -> Unit) = FrameLayout(this).apply {
+        fun round(color: Int, icon: Int, tint: Int = Colors.INK, click: () -> Unit) = FrameLayout(this).apply {
             background = RippleDrawable(
                 ColorStateList.valueOf(0x55FFFFFF),
                 GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) },
@@ -2225,16 +2225,17 @@ class MainActivity : ComponentActivity() {
             elevation = 8.dp.toFloat()
             isClickable = true
             setOnClickListener { pw.dismiss(); click() }
-            addView(ImageView(this@MainActivity).apply { setImageResource(icon) },
+            addView(ImageView(this@MainActivity).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(tint) },
                 FrameLayout.LayoutParams(32.dp, 32.dp, Gravity.CENTER))
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(8.dp, 8.dp, 8.dp, 8.dp)
-            addView(round(Colors.CARD_ON, R.drawable.ic_edit, onRename), LinearLayout.LayoutParams(size, size))
-            addView(round(Colors.RED, R.drawable.ic_trash, onDelete), LinearLayout.LayoutParams(size, size).apply { marginStart = gap })
+            addView(round(Colors.CARD_ON, R.drawable.ic_edit, click = onRename), LinearLayout.LayoutParams(size, size))
+            addView(round(Colors.MARK, R.drawable.ic_sync, Colors.MARK_INK, onUpdate), LinearLayout.LayoutParams(size, size).apply { marginStart = gap })
+            addView(round(Colors.RED, R.drawable.ic_trash, click = onDelete), LinearLayout.LayoutParams(size, size).apply { marginStart = gap })
         }
-        val w = size * 2 + gap + 16.dp
+        val w = size * 3 + gap * 2 + 16.dp
         val h = size + 16.dp
         pw = android.widget.PopupWindow(box, w, h, true).apply {
             isOutsideTouchable = true
@@ -2273,6 +2274,24 @@ class MainActivity : ComponentActivity() {
             d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
         }
         d.show()
+    }
+
+    /** Overwrite a saved loop with the A and B you have set now (keeps its name). */
+    private fun updateLoop(l: SavedLoop) {
+        val aa = a
+        val bb = b
+        when {
+            videoId != l.id -> toast("Play this loop's song to update it")
+            aa == null || bb == null -> toast("Set A and B first")
+            else -> {
+                val i = saved.indexOf(l)
+                if (i < 0) return
+                saved[i] = l.copy(a = aa, b = bb)
+                store.save(saved)
+                renderFavs(); refresh()
+                toast("Loop updated to ${fmt(aa, true)} – ${fmt(bb, true)}")
+            }
+        }
     }
 
     private fun deleteLoop(l: SavedLoop) {
@@ -2377,7 +2396,7 @@ class MainActivity : ComponentActivity() {
             // hold a loop: pencil (rename) and trash (delete) pop up above it
             chip.setOnLongClickListener {
                 chip.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                showLoopActions(chip, { renameLoop(l) }, { deleteLoop(l) })
+                showLoopActions(chip, { renameLoop(l) }, { updateLoop(l) }, { deleteLoop(l) })
                 true
             }
             loopChips.addView(chip, LinearLayout.LayoutParams(-2, -1).apply { if (i > 0 || hasChapters) marginStart = 10.dp })
