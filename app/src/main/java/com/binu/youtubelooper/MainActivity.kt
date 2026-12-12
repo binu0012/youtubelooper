@@ -135,6 +135,25 @@ class MainActivity : ComponentActivity() {
     private lateinit var coverZones: LinearLayout
     private lateinit var coverPlayIcon: ImageView
     private lateinit var loopGlow: LoopGlowView
+    private val coverIcons = mutableListOf<ImageView>()
+    private var coverIconsShown = true
+    private val hideCoverIcons = Runnable {
+        if (!playing) return@Runnable
+        coverIconsShown = false
+        coverIcons.forEach { it.animate().cancel(); it.animate().alpha(0f).setStartDelay(0).setDuration(600).start() }
+    }
+
+    /** Cover icons fade away 3 s after you last touched them while music plays; tap the cover to bring them back. */
+    private fun showCoverIcons() {
+        coverIconsShown = true
+        coverIcons.forEach { it.animate().cancel(); it.animate().alpha(0.6f).setStartDelay(0).setDuration(250).start() }
+        scheduleHideCoverIcons()
+    }
+
+    private fun scheduleHideCoverIcons() {
+        ui.removeCallbacks(hideCoverIcons)
+        if (playing) ui.postDelayed(hideCoverIcons, 3000)
+    }
     private lateinit var toABig: IconKey
     private lateinit var saveBtn: IconKey
     private lateinit var lockOverlay: FrameLayout
@@ -568,13 +587,17 @@ class MainActivity : ComponentActivity() {
             foreground = RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), null, android.graphics.drawable.ColorDrawable(0xFFFFFFFF.toInt()))
             isClickable = true
             tag = img
+            coverIcons.add(img)
             setOnClickListener {
                 if (videoId == null) return@setOnClickListener
+                // icons hidden: first tap just brings them back
+                if (!coverIconsShown) { showCoverIcons(); return@setOnClickListener }
                 action()
                 img.animate().cancel()
                 img.alpha = 1f
                 img.scaleX = 0.85f; img.scaleY = 0.85f
                 img.animate().scaleX(1f).scaleY(1f).alpha(0.6f).setStartDelay(250).setDuration(450).start()
+                scheduleHideCoverIcons()
             }
         }
         loopGlow = LoopGlowView(this)
@@ -1006,7 +1029,7 @@ class MainActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val land = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
-        if (land != landscape) arrange(land)
+        if (land != landscape) { arrange(land); refresh() }
     }
 
     // ---------- player ----------
@@ -1595,11 +1618,12 @@ class MainActivity : ComponentActivity() {
     /** Big bold letter, with the time (or "tap to set") small underneath. */
     private fun abLabel(letter: String, t: Float?): CharSequence {
         val sub = t?.let { fmt(it, true) } ?: "tap to set"
-        val sp = android.text.SpannableString("$letter\n$sub")
-        sp.setSpan(android.text.style.RelativeSizeSpan(1.5f), 0, letter.length, 0)
+        val sp = android.text.SpannableString(if (landscape) "$letter  $sub" else "$letter\n$sub")
+        sp.setSpan(android.text.style.RelativeSizeSpan(if (landscape) 1.3f else 1.5f), 0, letter.length, 0)
         sp.setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, letter.length, 0)
-        sp.setSpan(android.text.style.RelativeSizeSpan(0.6f), letter.length + 1, sp.length, 0)
-        sp.setSpan(android.text.style.StyleSpan(Typeface.NORMAL), letter.length + 1, sp.length, 0)
+        val from = if (landscape) letter.length + 2 else letter.length + 1
+        sp.setSpan(android.text.style.RelativeSizeSpan(if (landscape) 0.75f else 0.6f), from, sp.length, 0)
+        sp.setSpan(android.text.style.StyleSpan(Typeface.NORMAL), from, sp.length, 0)
         return sp
     }
 
@@ -1723,6 +1747,9 @@ class MainActivity : ComponentActivity() {
         playBtn.icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         coverPlayIcon.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         loopGlow.active = loopOn && playing
+        // paused: keep the cover icons showing; playing: let them fade after a moment
+        if (!playing && !coverIconsShown) showCoverIcons()
+        else if (playing && coverIconsShown) scheduleHideCoverIcons()
         loopBtn.icon(if (loopOn) R.drawable.ic_loop_on else R.drawable.ic_loop_off)
         loopBtn.bg(if (loopOn) Colors.ACC else Colors.KEY)
         loopBtn.tint(if (loopOn) Colors.ACC_INK else Colors.INK)

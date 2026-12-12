@@ -304,14 +304,16 @@ class LoopGlowView(context: Context) : View(context) {
     }
 
     override fun onDraw(c: Canvas) {
-        level += ((if (active) 1f else 0f) - level) * 0.12f
+        level += ((if (active) 1f else 0f) - level) * 0.04f   // slow, soft fade in/out
         if (level < 0.01f) { level = 0f; return }
-        angle = (angle + 2.2f) % 360f
+        angle = (angle + 0.55f) % 360f                         // one lap about every 11 seconds
+        val t = android.os.SystemClock.uptimeMillis() / 1000f
+        val breathe = 0.82f + 0.18f * kotlin.math.sin(t * 0.9f) // gentle breathing
         m.setRotate(angle, width / 2f, height / 2f)
         shader?.setLocalMatrix(m)
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
         strokes.forEach { (p, a) ->
-            p.alpha = (a * level * 255).toInt()
+            p.alpha = (a * level * breathe * 255).toInt()
             c.drawRoundRect(rect, radius, radius, p)
         }
         postInvalidateOnAnimation()
