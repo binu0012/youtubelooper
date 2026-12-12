@@ -108,6 +108,15 @@ class MainActivity : ComponentActivity() {
     // views
     private lateinit var query: EditText
     private lateinit var modeBtn: Button
+    private lateinit var modeVideos: Button
+
+    private fun setSearchMode(music: Boolean, search: Boolean = true) {
+        val changed = music != musicMode
+        musicMode = music
+        modeBtn.recolor(if (music) Colors.ACC else Colors.KEY, if (music) Colors.ACC_INK else Colors.INK)
+        modeVideos.recolor(if (!music) Colors.ACC else Colors.KEY, if (!music) Colors.ACC_INK else Colors.INK)
+        if (search && changed && query.text.isNotBlank()) doSearch()
+    }
     private lateinit var results: LinearLayout
     private lateinit var suggest: LinearLayout
     private lateinit var empty: TextView
@@ -660,7 +669,7 @@ class MainActivity : ComponentActivity() {
             hint = "Search songs or paste a link"
             setHintTextColor(Colors.DIM)
             setTextColor(Colors.INK)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
             isSingleLine = true
             // keep the app visible above the keyboard in landscape
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
@@ -674,18 +683,23 @@ class MainActivity : ComponentActivity() {
         }
         val back = iconKey(R.drawable.ic_back, iconDp = 28) { closeSearch() }
         val go = iconKey(R.drawable.ic_mic, iconDp = 28) { voiceSearch() }
-        modeBtn = key(if (musicMode) "Songs" else "Videos", size = 16f) {
-            musicMode = !musicMode
-            modeBtn.text = if (musicMode) "Songs" else "Videos"
-            if (query.text.isNotBlank()) doSearch()
-        }
+        // row 1: back, a wide search box, mic. row 2: Songs / Videos switch
         box.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(back, LinearLayout.LayoutParams(64.dp, 64.dp))
-            addView(query, LinearLayout.LayoutParams(0, 64.dp, 1f).apply { marginStart = 8.dp })
-            addView(go, LinearLayout.LayoutParams(64.dp, 64.dp).apply { marginStart = 8.dp })
-            addView(modeBtn, LinearLayout.LayoutParams(88.dp, 64.dp).apply { marginStart = 8.dp })
-        }, LinearLayout.LayoutParams(-1, 64.dp))
+            addView(back, LinearLayout.LayoutParams(56.dp, 60.dp))
+            addView(query, LinearLayout.LayoutParams(0, 60.dp, 1f).apply { marginStart = 8.dp })
+            addView(go, LinearLayout.LayoutParams(56.dp, 60.dp).apply { marginStart = 8.dp })
+        }, LinearLayout.LayoutParams(-1, 60.dp))
+        val songsTab = key("Songs", size = 16f) { setSearchMode(true) }
+        val videosTab = key("Videos", size = 16f) { setSearchMode(false) }
+        modeBtn = songsTab
+        modeVideos = videosTab
+        box.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(songsTab, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(videosTab, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = 8.dp })
+        }, LinearLayout.LayoutParams(-1, 44.dp).apply { topMargin = 10.dp })
+        setSearchMode(musicMode, search = false)
 
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
