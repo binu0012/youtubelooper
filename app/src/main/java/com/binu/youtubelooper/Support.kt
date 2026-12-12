@@ -279,16 +279,23 @@ class LoopBar(context: Context) : View(context) {
  */
 class LoopGlowView(context: Context) : View(context) {
     var active = false
-        set(v) { if (field != v) { field = v; invalidate() } }
+        set(v) {
+            if (v && !field) { introStart = android.os.SystemClock.uptimeMillis(); lastFrame = introStart }
+            if (field != v) { field = v; invalidate() }
+        }
     private val d = resources.displayMetrics.density
     private val radius = 20 * d
     private var angle = 0f
     private var level = 0f
+    private var introStart = 0L
+    private var lastFrame = 0L
+    private val introSecs = 1.9f
     private val rect = RectF()
     private val m = android.graphics.Matrix()
     private val strokes = listOf(22f to 0.10f, 15f to 0.18f, 9f to 0.32f, 4f to 1f).map { (w, a) ->
-        Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = w * d; alpha = (a * 255).toInt() } to a
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = w * d } to (w to a)
     }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private var shader: android.graphics.SweepGradient? = null
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -301,21 +308,47 @@ class LoopGlowView(context: Context) : View(context) {
             floatArrayOf(0f, 0.12f, 0.2f, 0.28f, 0.42f, 0.5f, 0.62f, 0.7f, 0.78f, 0.92f)
         )
         strokes.forEach { it.first.shader = shader }
+        ring.shader = shader
     }
 
     override fun onDraw(c: Canvas) {
-        level += ((if (active) 1f else 0f) - level) * 0.04f   // slow, soft fade in/out
+        val now = android.os.SystemClock.uptimeMillis()
+        val dt = ((now - lastFrame) / 1000f).coerceIn(0f, 0.05f)
+        lastFrame = now
+        val introT = (now - introStart) / 1000f
+        val e = (introT / introSecs).coerceIn(0f, 1f)
+        val ease = 1f - (1f - e) * (1f - e) * (1f - e)          // fast start, smooth settle
+        val boost = if (active) 1f - ease else 0f                 // 1 at the start of a loop -> 0
+        level += ((if (active) 1f else 0f) - level) * (if (boost > 0f) 0.3f else 0.04f)
         if (level < 0.01f) { level = 0f; return }
-        // steady speed based on the clock (not frames), counter-clockwise, one lap every ~2.7 s
-        val t = android.os.SystemClock.uptimeMillis() / 1000f
-        angle = -((t * 132f) % 360f)
-        val breathe = 1f
+
+        // counter-clockwise; whips around at first, then settles to a steady lap (~2.7 s)
+        angle -= 132f * (1f + 6f * boost * boost) * dt
+        angle %= 360f
+        rect.set(0f, 0f, width.toFloat(), height.toFloat())
         m.setRotate(angle, width / 2f, height / 2f)
         shader?.setLocalMatrix(m)
-        rect.set(0f, 0f, width.toFloat(), height.toFloat())
-        strokes.forEach { (p, a) ->
-            p.alpha = (a * level * breathe * 255).toInt()
+        strokes.forEach { (p, wa) ->
+            p.strokeWidth = wa.first * d * (1f + 1.6f * boost)
+            p.alpha = (wa.second * level * (1f + 0.8f * boost) * 255).toInt().coerceAtMost(255)
             c.drawRoundRect(rect, radius, radius, p)
+        }
+
+        // the intro spiral: golden rings swirl in from the edge toward the middle and fade
+        if (boost > 0f) {
+            val maxInset = minOf(width, height) * 0.46f
+            for (i in 0 until 4) {
+                val p = (ease * 1.5f - i * 0.18f).coerceIn(0f, 1f)
+                if (p <= 0f || p >= 1f) continue
+                val inset = p * maxInset
+                rect.set(inset, inset, width - inset, height - inset)
+                m.setRotate(angle * (if (i % 2 == 0) 1.8f else -1.4f) + i * 70f, width / 2f, height / 2f)
+                shader?.setLocalMatrix(m)
+                ring.strokeWidth = (7f * (1f - p) + 2f) * d
+                ring.alpha = ((1f - p) * 0.9f * level * 255).toInt()
+                val r = (radius * (1f - p * 0.5f)).coerceAtLeast(6 * d)
+                c.drawRoundRect(rect, r, r, ring)
+            }
         }
         postInvalidateOnAnimation()
     }
@@ -347,6 +380,18 @@ class EqualizerView(context: Context, private val isPlaying: () -> Boolean) : Vi
         if (isAttachedToWindow && (playingNow || level > 0.02f)) postInvalidateDelayed(33)
         else if (isAttachedToWindow) postInvalidateDelayed(300) // check again for play
     }
+}
+
+/** Smaller text that sits vertically centered next to a bigger letter (not on its baseline). */
+class CenteredSmallSpan(private val small: Float, private val big: Float) : android.text.style.MetricAffectingSpan() {
+    private fun apply(tp: android.text.TextPaint) {
+        val asc = tp.ascent()                 // at the base size (negative)
+        val shift = asc * 0.72f * (big - small) / 2f   // ~cap height difference, halved
+        tp.textSize = tp.textSize * small
+        tp.baselineShift += shift.toInt()
+    }
+    override fun updateDrawState(tp: android.text.TextPaint) = apply(tp)
+    override fun updateMeasureState(tp: android.text.TextPaint) = apply(tp)
 }
 
 object Colors {

@@ -646,6 +646,15 @@ class MainActivity : ComponentActivity() {
         loopBtn = iconKey(R.drawable.ic_loop_off, iconDp = 44) { toggleLoop() }
         toABig = iconKey(R.drawable.ic_to_a, iconDp = 40, text = "A") { backToA() }.apply {
             txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+            // hold: back to the very beginning of the song
+            setOnLongClickListener {
+                if (!ready()) return@setOnLongClickListener true
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                userSeek(0f)
+                if (!playing) togglePlay()
+                toast("Back to the start")
+                true
+            }
         }
         r1 = keyRow(12, toABig, playBtn, loopBtn)
         setABtn = key("Set A", Colors.MARK_DARK, size = 24f) { setA() }
@@ -1658,7 +1667,8 @@ class MainActivity : ComponentActivity() {
         sp.setSpan(android.text.style.RelativeSizeSpan(if (landscape) 1.3f else 1.5f), 0, letter.length, 0)
         sp.setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, letter.length, 0)
         val from = if (landscape) letter.length + 2 else letter.length + 1
-        sp.setSpan(android.text.style.RelativeSizeSpan(if (landscape) 0.75f else 0.6f), from, sp.length, 0)
+        if (landscape) sp.setSpan(CenteredSmallSpan(0.75f, 1.3f), from, sp.length, 0)
+        else sp.setSpan(android.text.style.RelativeSizeSpan(0.6f), from, sp.length, 0)
         sp.setSpan(android.text.style.StyleSpan(Typeface.NORMAL), from, sp.length, 0)
         return sp
     }
