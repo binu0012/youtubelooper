@@ -446,6 +446,34 @@ class LoopGlowView(context: Context) : View(context) {
     }
 }
 
+/** Little bouncing bars that show a song is playing; they settle when paused. */
+class EqualizerView(context: Context, private val isPlaying: () -> Boolean) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Colors.INK }
+    private val r = RectF()
+    private val speeds = floatArrayOf(7.1f, 9.3f, 5.7f, 8.2f)
+    private val phases = floatArrayOf(0f, 1.7f, 3.1f, 4.4f)
+    private var level = 0f
+
+    override fun onDraw(c: Canvas) {
+        val playingNow = isPlaying()
+        level += ((if (playingNow) 1f else 0f) - level) * 0.15f
+        val n = speeds.size
+        val gap = width * 0.12f
+        val bw = (width - gap * (n - 1)) / n
+        val t = android.os.SystemClock.uptimeMillis() / 1000f
+        for (i in 0 until n) {
+            val wave = (kotlin.math.sin(t * speeds[i] + phases[i]) + 1f) / 2f
+            val frac = 0.22f + level * (0.78f * wave)
+            val h = height * frac
+            val x = i * (bw + gap)
+            r.set(x, height - h, x + bw, height.toFloat())
+            c.drawRoundRect(r, bw / 2, bw / 2, paint)
+        }
+        if (isAttachedToWindow && (playingNow || level > 0.02f)) postInvalidateDelayed(33)
+        else if (isAttachedToWindow) postInvalidateDelayed(300)
+    }
+}
+
 /** Smaller text that sits vertically centered next to a bigger letter (not on its baseline). */
 class CenteredSmallSpan(private val small: Float, private val big: Float) : android.text.style.MetricAffectingSpan() {
     private fun apply(tp: android.text.TextPaint) {
