@@ -103,7 +103,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var loopBtn: Button
     private lateinit var setABtn: Button
     private lateinit var setBBtn: Button
-    private lateinit var savedList: LinearLayout
     private lateinit var favList: LinearLayout
     private lateinit var heartBtn: Button
     private lateinit var lockOverlay: FrameLayout
@@ -122,6 +121,9 @@ class MainActivity : ComponentActivity() {
         store = LoopStore(this)
         saved = store.all()
         favs = store.favorites()
+        // songs with loops saved before loops lived under songs
+        saved.asReversed().forEach { l -> if (favs.none { it.id == l.id }) favs.add(Favorite(l.id, l.title)) }
+        store.saveFavorites(favs)
         history = store.history()
         try { NewPipe.init(OkDownloader()) } catch (e: Exception) { }
 
@@ -219,7 +221,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var r3: LinearLayout
     private lateinit var r4: LinearLayout
     private lateinit var favSection: LinearLayout
-    private lateinit var savedSection: LinearLayout
     private lateinit var unlockBtn: Button
     private var landMain: LinearLayout? = null
     private var landscape = false
@@ -306,9 +307,7 @@ class MainActivity : ComponentActivity() {
             key("🔒 Lock") { lockOverlay.visibility = View.VISIBLE; hideKeyboard() })
 
         favList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        favSection = section("Favorites", favList)
-        savedList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        savedSection = section("Saved loops", savedList)
+        favSection = section("My songs", favList)
 
         buildSearchOverlay()
         root.addView(searchOverlay, FrameLayout.LayoutParams(-1, -1))
@@ -441,7 +440,7 @@ class MainActivity : ComponentActivity() {
 
     private fun arrange(land: Boolean) {
         landscape = land
-        detach(searchBtn, playerBox, titleRow, bar, times, r1, r2, r3, r4, favSection, savedSection)
+        detach(searchBtn, playerBox, titleRow, bar, times, r1, r2, r3, r4, favSection)
         col.removeAllViews()
         landMain = null
         hideBars(land)
@@ -462,7 +461,6 @@ class MainActivity : ComponentActivity() {
                 col.add(r, top = if (i == 0) 14 else 10, height = h.dp)
             }
             col.add(favSection, top = 26)
-            col.add(savedSection, top = 26)
         } else {
             col.setPadding(16.dp, 10.dp, 16.dp, 10.dp)
             val left = LinearLayout(this).apply {
@@ -488,11 +486,7 @@ class MainActivity : ComponentActivity() {
             val h = (if (root.height > 0) root.height else resources.displayMetrics.heightPixels) - 20.dp
             col.add(main, height = h)
             landMain = main
-            col.add(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(favSection, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(savedSection, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 16.dp })
-            }, top = 24)
+            col.add(favSection, top = 24)
         }
         scroll.scrollTo(0, 0)
     }
@@ -659,6 +653,7 @@ class MainActivity : ComponentActivity() {
         empty.visibility = View.VISIBLE
         closeSearch()
         refresh()
+        renderFavs()
         scroll.smoothScrollTo(0, 0)
         io.execute {
             try {
@@ -780,8 +775,11 @@ class MainActivity : ComponentActivity() {
         if (id == null || aa == null || bb == null) { toast("Set A and B first"); return }
         saved.add(0, SavedLoop(id, title, aa, bb))
         store.save(saved)
-        renderSaved()
-        toast("Loop saved")
+        val wasFav = favs.any { it.id == id }
+        addSong(id, title)
+        renderFavs()
+        refresh()
+        toast(if (wasFav) "Loop saved under this song" else "Loop saved · song added to My songs")
     }
 
     private fun refresh() {
@@ -795,6 +793,13 @@ class MainActivity : ComponentActivity() {
         abText.text = if (a == null && b == null) "" else "A ${a?.let { fmt(it, true) } ?: "–"}  B ${b?.let { fmt(it, true) } ?: "–"}"
         durText.text = if (dur > 0) fmt(dur, false) else ""
         nowText.text = title
+        // fill in a song's name if it was added before the name loaded
+        val fi = favs.indexOfFirst { it.id == videoId && it.title.isBlank() }
+        if (fi >= 0 && title.isNotBlank()) {
+            favs[fi] = favs[fi].copy(title = title)
+            store.saveFavorites(favs)
+            renderFavs()
+        }
         val isFav = videoId != null && favs.any { it.id == videoId }
         heartBtn.text = if (isFav) "♥" else "♡"
         heartBtn.setTextColor(if (isFav) Colors.MARK else Colors.INK)
@@ -804,79 +809,93 @@ class MainActivity : ComponentActivity() {
         bar.invalidate()
     }
 
+    private var confirmId: String? = null
+    private var confirmAt = 0L
+
+    /** Removing a song that has loops needs a second tap, so loops aren't lost by a splash. */
+    private fun removeSong(id: String) {
+        val n = saved.count { it.id == id }
+        val now = SystemClock.elapsedRealtime()
+        if (n > 0 && (confirmId != id || now - confirmAt > 4000)) {
+            confirmId = id
+            confirmAt = now
+            toast("Tap again to remove this song and its $n loop${if (n == 1) "" else "s"}")
+            return
+        }
+        confirmId = null
+        favs.removeAll { it.id == id }
+        saved.removeAll { it.id == id }
+        store.saveFavorites(favs)
+        store.save(saved)
+        renderFavs()
+        refresh()
+        toast("Removed from My songs")
+    }
+
+    private fun addSong(id: String, t: String) {
+        if (favs.any { it.id == id }) return
+        favs.add(0, Favorite(id, t))
+        store.saveFavorites(favs)
+    }
+
     private fun toggleFav() {
         val id = videoId ?: run { toast("Pick a song first"); return }
-        val existing = favs.indexOfFirst { it.id == id }
-        if (existing >= 0) {
-            favs.removeAt(existing)
-            toast("Removed from favorites")
-        } else {
-            favs.add(0, Favorite(id, title))
-            toast("Added to favorites")
-        }
-        store.saveFavorites(favs)
+        if (favs.any { it.id == id }) { removeSong(id); return }
+        addSong(id, title)
+        toast("Added to My songs")
         renderFavs()
         refresh()
     }
 
+    /** My songs: each song, with its saved loops listed under it. */
     private fun renderFavs() {
         favList.removeAllViews()
         if (favs.isEmpty()) {
-            favList.addView(label("Tap ♡ next to a song's name to add it here.", 16f, Colors.DIM))
+            favList.addView(label("Tap ♡ next to a song, or save a loop, to add it here.", 16f, Colors.DIM))
             return
         }
         favs.forEachIndexed { i, f ->
-            val open = key("", Colors.KEY, 64, 17f) { load(f.id, f.title) }.apply {
+            val loops = saved.filter { it.id == f.id }
+            val playing = f.id == videoId
+            val open = key("", if (playing) Colors.ACC else Colors.KEY, 64, 17f) { load(f.id, f.title) }.apply {
                 text = "♥  " + f.title.ifBlank { f.id }
+                if (playing) setTextColor(Colors.ACC_INK)
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 setPadding(16.dp, 8.dp, 16.dp, 8.dp)
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
             }
-            val del = key("✕", Colors.DANGER, 64, 22f) {
-                favs.removeAt(i)
-                store.saveFavorites(favs)
-                renderFavs()
-                refresh()
-                toast("Removed from favorites")
-            }
-            val r = LinearLayout(this).apply {
+            val del = key("✕", Colors.DANGER, 64, 22f) { removeSong(f.id) }
+            favList.add(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 addView(open, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(del, LinearLayout.LayoutParams(72.dp, 64.dp).apply { marginStart = 8.dp })
+            }, top = if (i == 0) 0 else 16)
+
+            loops.forEachIndexed { j, l ->
+                val play = key("🔁  ${fmt(l.a, true)} to ${fmt(l.b, true)}", Colors.MARK_DARK, 60, 18f) {
+                    load(l.id, l.title.ifBlank { f.title }, l.a, l.b)
+                }.apply {
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    setPadding(16.dp, 0, 16.dp, 0)
+                }
+                val x = key("✕", Colors.DANGER, 60, 20f) {
+                    saved.remove(l)
+                    store.save(saved)
+                    renderFavs()
+                    toast("Loop deleted")
+                }
+                favList.add(LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(28.dp, 0, 0, 0)
+                    addView(play, LinearLayout.LayoutParams(0, 60.dp, 1f))
+                    addView(x, LinearLayout.LayoutParams(64.dp, 60.dp).apply { marginStart = 8.dp })
+                }, top = 8)
             }
-            favList.add(r, top = if (i == 0) 0 else 10)
         }
     }
 
-    private fun renderSaved() {
-        savedList.removeAllViews()
-        if (saved.isEmpty()) {
-            savedList.addView(label("Set A and B, then tap Save.", 16f, Colors.DIM))
-            return
-        }
-        saved.forEachIndexed { i, s ->
-            val open = key("", Colors.KEY, 72, 16f) { load(s.id, s.title, s.a, s.b) }.apply {
-                text = "${s.title.ifBlank { s.id }}\n${fmt(s.a, true)} to ${fmt(s.b, true)}"
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                setPadding(16.dp, 8.dp, 16.dp, 8.dp)
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-            }
-            val del = key("✕", Colors.DANGER, 72, 22f) {
-                saved.removeAt(i)
-                store.save(saved)
-                renderSaved()
-                toast("Loop deleted")
-            }
-            val r = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(open, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(del, LinearLayout.LayoutParams(72.dp, 72.dp).apply { marginStart = 8.dp })
-            }
-            savedList.add(r, top = if (i == 0) 0 else 10)
-        }
-    }
+    private fun renderSaved() = renderFavs()
 
     // ---------- search ----------
 
