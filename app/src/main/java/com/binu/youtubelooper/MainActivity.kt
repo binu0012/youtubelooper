@@ -1603,7 +1603,7 @@ class MainActivity : ComponentActivity() {
             favList.addView(label(
                 when {
                     favQuery.isNotBlank() -> "No songs match \"$favQuery\"."
-                    favFilter.startsWith("pl:") -> "No songs in this playlist yet. Use ☰+ on a playing song, or hold a song below All."
+                    favFilter.startsWith("pl:") -> "No songs in this playlist yet. Tap ☰+ on a playing song, or hold any song in All."
                     favFilter == "loops" -> "No songs with saved loops yet."
                     favFilter == "offline" -> "No offline songs yet. Tap ⬇ on a playing song."
                     else -> "Nothing here."
