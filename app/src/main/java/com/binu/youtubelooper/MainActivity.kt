@@ -1808,6 +1808,37 @@ class MainActivity : ComponentActivity() {
         recentSection.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
     }
 
+    /** Small floating red ✕ button above a view. */
+    private fun showDeletePopup(anchor: View, onDelete: () -> Unit) {
+        val size = 64.dp
+        lateinit var pw: android.widget.PopupWindow
+        val btn = FrameLayout(this).apply {
+            background = RippleDrawable(
+                ColorStateList.valueOf(0x55FFFFFF),
+                GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Colors.ACC) },
+                null
+            )
+            elevation = 8.dp.toFloat()
+            isClickable = true
+            setOnClickListener { pw.dismiss(); onDelete() }
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_close) },
+                FrameLayout.LayoutParams(34.dp, 34.dp, Gravity.CENTER))
+        }
+        val box = FrameLayout(this).apply {
+            setPadding(8.dp, 8.dp, 8.dp, 8.dp)
+            addView(btn, FrameLayout.LayoutParams(size, size))
+        }
+        pw = android.widget.PopupWindow(box, size + 16.dp, size + 16.dp, true).apply {
+            isOutsideTouchable = true
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+            elevation = 8.dp.toFloat()
+        }
+        // centered above the loop
+        val xOff = (anchor.width - (size + 16.dp)) / 2
+        pw.showAsDropDown(anchor, xOff, -(anchor.height + size + 16.dp))
+        ui.postDelayed({ if (pw.isShowing) pw.dismiss() }, 5000)
+    }
+
     private fun loopLabel(l: SavedLoop) =
         l.name.ifBlank { "${fmt(l.a, true)} – ${fmt(l.b, true)}" }
 
@@ -1850,21 +1881,16 @@ class MainActivity : ComponentActivity() {
                 maxWidth = 280.dp
                 leadIcon(R.drawable.ic_loop_on, if (active) Colors.ACC_INK else Colors.INK, 20)
             }
-            // hold a loop to delete it
+            // hold a loop: a red ✕ pops up above it; tap the ✕ to delete
             chip.setOnLongClickListener {
                 chip.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                dialog()
-                    .setTitle("Delete this loop?")
-                    .setMessage(loopLabel(l))
-                    .setPositiveButton("Delete") { _, _ ->
-                        saved.remove(l)
-                        store.save(saved)
-                        renderFavs()
-                        refresh()
-                        toast("Loop deleted")
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                showDeletePopup(chip) {
+                    saved.remove(l)
+                    store.save(saved)
+                    renderFavs()
+                    refresh()
+                    toast("Loop deleted")
+                }
                 true
             }
             loopChips.addView(chip, LinearLayout.LayoutParams(-2, -1).apply { if (i > 0 || hasChapters) marginStart = 10.dp })
