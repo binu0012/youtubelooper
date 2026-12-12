@@ -1157,6 +1157,24 @@ class MainActivity : ComponentActivity() {
                 if (SystemClock.elapsedRealtime() - lastSeekAt < 350) return
                 cur = second
                 curAt = SystemClock.elapsedRealtime()
+                // did the jump land where it should? YouTube's player sometimes snaps back
+                // to an earlier point (even the very start) on some videos
+                seekTarget?.let { target ->
+                    if (second >= target - 0.4f) {
+                        seekTarget = null
+                        if (preRollMuted) { youTubePlayer.unMute(); preRollMuted = false }
+                    } else if (seekTries < 2) {
+                        seekTries++
+                        youTubePlayer.seekTo(target)
+                        lastSeekAt = SystemClock.elapsedRealtime()
+                    } else if (!preRollMuted && target - second < 12f) {
+                        // still early: play silently up to the target, so you only hear from A
+                        youTubePlayer.mute()
+                        preRollMuted = true
+                    } else if (target - second >= 12f) {
+                        seekTarget = null
+                    }
+                }
             }
 
             override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) {
@@ -1198,6 +1216,15 @@ class MainActivity : ComponentActivity() {
                 jumpAt = SystemClock.elapsedRealtime()
             }
             if (direct) smoothLoopVolume(aa, bb)
+            seekTarget?.let { target ->
+                if (direct && exo.playbackState == Player.STATE_READY && SystemClock.elapsedRealtime() - seekAt > 250) {
+                    if (now() < target - 0.4f && seekTries < 2) {
+                        seekTries++
+                        seekAt = SystemClock.elapsedRealtime()
+                        exo.seekTo((target * 1000).toLong())
+                    } else seekTarget = null
+                }
+            }
             if (playing && SystemClock.elapsedRealtime() - lastStateSave > 5000) saveState()
             curText.text = fmt(now(), true)
             bar.position = now()
@@ -1503,8 +1530,17 @@ class MainActivity : ComponentActivity() {
         userSeek((now() + by).coerceIn(0f, max))
     }
 
+    // where the last jump was meant to land, so we can check it really got there
+    private var seekTarget: Float? = null
+    private var seekAt = 0L
+    private var seekTries = 0
+    private var preRollMuted = false
+
     private fun seek(t: Float) {
         if (videoId == null) return
+        seekTarget = t
+        seekAt = SystemClock.elapsedRealtime()
+        seekTries = 0
         if (direct) {
             exo.seekTo((t * 1000).toLong())
         } else {
