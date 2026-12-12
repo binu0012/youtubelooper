@@ -335,6 +335,19 @@ class MainActivity : ComponentActivity() {
         fun icon(res: Int) { img.setImageResource(res); img.visibility = View.VISIBLE }
         fun tint(c: Int) { img.imageTintList = ColorStateList.valueOf(c) }
         fun text(t: String?) { txt.text = t ?: ""; txt.visibility = if (t == null) View.GONE else View.VISIBLE }
+        private val bigIcon = iconDp
+        /** Smaller icon and text for the tight landscape row. */
+        fun compact(on: Boolean) {
+            val d = if (on) minOf(bigIcon, 22) else bigIcon
+            img.layoutParams = (img.layoutParams as LayoutParams).apply { width = d.dp; height = d.dp }
+            txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (on) 15f else 18f)
+            txt.maxLines = 1
+            setPadding(if (on) 2.dp else 8.dp, 0, if (on) 2.dp else 8.dp, 0)
+            val lp = txt.layoutParams as LayoutParams
+            val gap = if (on) 5.dp else 8.dp
+            if (indexOfChild(txt) == 0) (img.layoutParams as LayoutParams).marginStart = gap else lp.marginStart = gap
+            requestLayout()
+        }
     }
 
     private fun iconKey(icon: Int, color: Int = Colors.KEY, iconDp: Int = 30, text: String? = null, labelFirst: Boolean = false, click: () -> Unit) =
@@ -708,6 +721,7 @@ class MainActivity : ComponentActivity() {
         col.removeAllViews()
         landMain = null
         hideBars(land)
+        listOf(r4, r5).forEach { r -> for (k in 0 until r.childCount) (r.getChildAt(k) as? IconKey)?.compact(land) }
         empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (land) 11f else 17f)
         nowText.maxLines = if (land) 2 else 1
         val unlockW = minOf(resources.displayMetrics.widthPixels - 48.dp, 520.dp)
