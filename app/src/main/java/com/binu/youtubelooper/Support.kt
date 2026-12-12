@@ -767,7 +767,7 @@ class CenteredSmallSpan(private val small: Float, private val big: Float) : andr
     override fun updateMeasureState(tp: android.text.TextPaint) = apply(tp)
 }
 
-/** App fonts: Source Serif 4, regular and bold. Set up once when the app starts. */
+/** App fonts: Lora, regular and bold. Set up once when the app starts. */
 object Fonts {
     var regular: android.graphics.Typeface = android.graphics.Typeface.SERIF
     var bold: android.graphics.Typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)

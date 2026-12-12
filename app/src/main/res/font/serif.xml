@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Source Serif 4 (SIL Open Font License, see licenses/SourceSerif4-OFL.txt) -->
+<!-- Lora (SIL Open Font License, see licenses/Lora-OFL.txt) -->
 <font-family xmlns:android="http://schemas.android.com/apk/res/android">
     <font android:fontStyle="normal" android:fontWeight="400" android:font="@font/serif_regular" />
     <font android:fontStyle="normal" android:fontWeight="700" android:font="@font/serif_bold" />
