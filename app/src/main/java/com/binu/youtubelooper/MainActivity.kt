@@ -28,6 +28,11 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import com.google.android.exoplayer2.C
+import com.google.android.exoplayer2.ExoPlayer
+import com.google.android.exoplayer2.PlaybackException
+import com.google.android.exoplayer2.Player
+import com.google.android.exoplayer2.audio.AudioAttributes
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
@@ -52,6 +57,9 @@ class MainActivity : ComponentActivity() {
 
     // player state
     private lateinit var playerView: YouTubePlayerView
+    private lateinit var exo: ExoPlayer
+    private var direct = false      // true = ad-free audio player, false = YouTube's player
+    private var loadToken = 0
     private var player: YouTubePlayer? = null
     private var pending: (() -> Unit)? = null
     private var videoId: String? = null
@@ -73,6 +81,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var modeBtn: Button
     private lateinit var results: LinearLayout
     private lateinit var empty: TextView
+    private lateinit var art: ImageView
     private lateinit var nowText: TextView
     private lateinit var bar: LoopBar
     private lateinit var curText: TextView
@@ -116,6 +125,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         ui.removeCallbacksAndMessages(null)
         stopService(Intent(this, PlaybackService::class.java))
+        exo.release()
         io.shutdownNow()
         super.onDestroy()
     }
@@ -215,6 +225,12 @@ class MainActivity : ComponentActivity() {
         val playerBox = FrameLayout(this).apply { background = bgShape(0xFF000000.toInt(), 20); clipToOutline = true }
         playerView = YouTubePlayerView(this)
         playerBox.addView(playerView, FrameLayout.LayoutParams(-1, -1))
+        art = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(0xFF000000.toInt())
+            visibility = View.GONE
+        }
+        playerBox.addView(art, FrameLayout.LayoutParams(-1, -1))
         empty = label("Search for a song to start", 17f, Colors.DIM).apply { gravity = Gravity.CENTER }
         playerBox.addView(empty, FrameLayout.LayoutParams(-1, -1))
         val w = resources.displayMetrics.widthPixels - 24.dp
@@ -276,6 +292,46 @@ class MainActivity : ComponentActivity() {
     // ---------- player ----------
 
     private fun setupPlayer() {
+        exo = ExoPlayer.Builder(this)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                true
+            )
+            .build()
+        exo.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!direct) return
+                playing = exo.playWhenReady && exo.playbackState != Player.STATE_ENDED
+                updateService(); refresh()
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!direct) return
+                playing = playWhenReady && exo.playbackState != Player.STATE_ENDED
+                updateService(); refresh()
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                if (!direct) return
+                if (state == Player.STATE_READY && exo.duration != C.TIME_UNSET) dur = exo.duration / 1000f
+                if (state == Player.STATE_ENDED) {
+                    val aa = a
+                    if (loopOn && aa != null) { seek(aa); exo.play() } else { playing = false; updateService() }
+                }
+                refresh()
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (!direct) return
+                // Ad-free audio got blocked: switch to YouTube's player at the same spot.
+                val id = videoId ?: return
+                val at = now()
+                toast("Switching to YouTube's player for this song")
+                startEmbed(id, at)
+            }
+        })
+
         lifecycle.addObserver(playerView)
         playerView.enableBackgroundPlayback(true)
         playerView.addYouTubePlayerListener(object : AbstractYouTubePlayerListener() {
@@ -286,6 +342,7 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
+                if (direct) return
                 playing = state == PlayerConstants.PlayerState.PLAYING
                 if (playing) curAt = SystemClock.elapsedRealtime()
                 if (state == PlayerConstants.PlayerState.ENDED && loopOn && a != null) {
@@ -296,6 +353,7 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
+                if (direct) return
                 // ignore stale updates right after we jump back to A
                 if (SystemClock.elapsedRealtime() - lastSeekAt < 350) return
                 cur = second
@@ -303,11 +361,13 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) {
+                if (direct) return
                 dur = duration
                 refresh()
             }
 
             override fun onError(youTubePlayer: YouTubePlayer, error: PlayerConstants.PlayerError) {
+                if (direct) return
                 toast(
                     if (error == PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER)
                         "This upload can't play in other apps. Try another version of the song (Videos mode, a lyric video, etc)."
@@ -318,24 +378,32 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Best guess at the current time, even between player updates. */
-    private fun now(): Float =
-        if (playing) cur + (SystemClock.elapsedRealtime() - curAt) / 1000f else cur
+    private fun now(): Float = when {
+        direct -> exo.currentPosition / 1000f
+        playing -> cur + (SystemClock.elapsedRealtime() - curAt) / 1000f
+        else -> cur
+    }
 
     private val ticker = object : Runnable {
         override fun run() {
             val aa = a
             val bb = b
+            if (direct && dur <= 0f && exo.duration != C.TIME_UNSET && exo.duration > 0) { dur = exo.duration / 1000f; refresh() }
             if (loopOn && playing && aa != null && bb != null && bb > aa && now() >= bb) seek(aa)
             curText.text = fmt(now(), true)
             bar.position = now()
             bar.invalidate()
-            ui.postDelayed(this, 40)
+            ui.postDelayed(this, if (direct) 20L else 40L)
         }
     }
 
     private fun seek(t: Float) {
-        val p = player ?: return
         if (videoId == null) return
+        if (direct) {
+            exo.seekTo((t * 1000).toLong())
+            return
+        }
+        val p = player ?: return
         p.seekTo(t)
         cur = t
         curAt = SystemClock.elapsedRealtime()
@@ -343,11 +411,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun load(id: String, t: String, a0: Float? = null, b0: Float? = null) {
-        val p = player
-        if (p == null) {
-            pending = { load(id, t, a0, b0) }
-            return
-        }
+        val token = ++loadToken
         videoId = id
         title = t
         a = a0
@@ -355,14 +419,59 @@ class MainActivity : ComponentActivity() {
         loopOn = a0 != null && b0 != null
         dur = 0f
         cur = a0 ?: 0f
-        curAt = SystemClock.elapsedRealtime()
-        lastSeekAt = curAt
-        p.loadVideo(id, a0 ?: 0f)
-        empty.visibility = View.GONE
+        playing = false
+        exo.stop()
+        player?.pause()
+        art.setImageDrawable(null)
+        art.visibility = View.GONE
+        empty.text = "Loading…"
+        empty.visibility = View.VISIBLE
         results.visibility = View.GONE
-        if (t.isBlank()) fetchTitle(id)
         refresh()
         scroll.smoothScrollTo(0, 0)
+        io.execute {
+            try {
+                val r = DirectAudio.resolve(id)
+                ui.post { if (token == loadToken) startDirect(r, a0 ?: 0f) }
+            } catch (e: Throwable) {
+                ui.post { if (token == loadToken) startEmbed(id, a0 ?: 0f) }
+            }
+        }
+    }
+
+    /** Ad-free: play the raw audio ourselves. */
+    private fun startDirect(r: Resolved, at: Float) {
+        direct = true
+        if (title.isBlank()) title = r.title
+        exo.setMediaSource(DirectAudio.mediaSource(r))
+        exo.prepare()
+        exo.seekTo((at * 1000).toLong())
+        exo.playWhenReady = true
+        playerView.visibility = View.INVISIBLE
+        empty.visibility = View.GONE
+        art.visibility = View.VISIBLE
+        r.thumb?.let { loadThumb(it, art) }
+        refresh()
+    }
+
+    /** Fallback: YouTube's own player (may show ads). */
+    private fun startEmbed(id: String, at: Float) {
+        direct = false
+        exo.stop()
+        art.visibility = View.GONE
+        playerView.visibility = View.VISIBLE
+        val p = player
+        if (p == null) {
+            pending = { startEmbed(id, at) }
+            return
+        }
+        cur = at
+        curAt = SystemClock.elapsedRealtime()
+        lastSeekAt = curAt
+        p.loadVideo(id, at)
+        empty.visibility = View.GONE
+        if (title.isBlank()) fetchTitle(id)
+        refresh()
     }
 
     private fun updateService() {
@@ -380,13 +489,16 @@ class MainActivity : ComponentActivity() {
     // ---------- controls ----------
 
     private fun ready(): Boolean {
-        if (player == null || videoId == null) { toast("Pick a song first"); return false }
+        if (videoId == null || (!direct && player == null)) { toast("Pick a song first"); return false }
         return true
     }
 
     private fun togglePlay() {
         if (!ready()) return
-        if (playing) player?.pause() else player?.play()
+        if (direct) {
+            if (exo.playbackState == Player.STATE_ENDED) exo.seekTo(((a ?: 0f) * 1000).toLong())
+            exo.playWhenReady = !exo.playWhenReady
+        } else if (playing) player?.pause() else player?.play()
     }
 
     private fun toggleLoop() {
