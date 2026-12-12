@@ -197,8 +197,8 @@ class LoopBar(context: Context) : View(context) {
     private val d = resources.displayMetrics.density
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Colors.PANEL }
     private val played = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55FF0033 }
-    private val zone = Paint().apply { color = 0x40FFFFFF }
-    private val edge = Paint().apply { color = Colors.INK }
+    private val zone = Paint().apply { color = 0x45D9BC6A }
+    private val edge = Paint().apply { color = Colors.MARK }
     private val head = Paint().apply { color = Colors.RED }
     private val r = RectF()
 
@@ -311,13 +311,13 @@ object Colors {
     const val DIM = 0xFF9A9A9A.toInt()
     const val ACC = 0xFFECECEC.toInt()       // "on" state: soft white (loop on, selected chip)
     const val ACC_INK = 0xFF161616.toInt()   // text/icons on the soft white
-    const val MARK = 0xFFC99A8E.toInt()      // muted clay: A and B once set
-    const val MARK_DARK = 0xFF35292A.toInt() // A and B not set yet, loop rows
-    const val MARK_INK = 0xFF1E1412.toInt()
+    const val MARK = 0xFFD9BC6A.toInt()      // light gold: A/B once set, active loop, A/B on the bar, saved loop
+    const val MARK_DARK = 0xFF3B3322.toInt() // dark gold: A/B not set yet, loop chips and rows
+    const val MARK_INK = 0xFF231A05.toInt()  // text/icons on light gold
     const val DANGER = 0xFF33262A.toInt()
     const val RED = 0xFFFF0033.toInt()
-    const val GOLD = 0xFFC9A23A.toInt()      // Save loop button
-    const val GOLD_INK = 0xFF231A05.toInt()       // YouTube red: seek bar only
+    const val GOLD = MARK
+    const val GOLD_INK = MARK_INK       // YouTube red: seek bar only
 }
 
 /**

@@ -132,6 +132,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var setBBtn: Button
     private lateinit var favList: LinearLayout
     private lateinit var heartBtn: IconKey
+    private lateinit var saveBtn: IconKey
     private lateinit var lockOverlay: FrameLayout
     private lateinit var scroll: ScrollView
 
@@ -600,9 +601,7 @@ class MainActivity : ComponentActivity() {
             iconKey(R.drawable.ic_forward, iconDp = 32, text = "10s", labelFirst = true) { skip(10f) }.apply { compactIcon = R.drawable.ic_ff10 })
         r4 = keyRow(10,
             iconKey(R.drawable.ic_to_a, iconDp = 26, text = "To A") { seek(a ?: 0f) },
-            iconKey(R.drawable.ic_save_loop, Colors.GOLD, iconDp = 28, text = "Save") { saveLoop() }.apply {
-                tint(Colors.GOLD_INK); txt.setTextColor(Colors.GOLD_INK)
-            },
+            iconKey(R.drawable.ic_save_loop, iconDp = 28, text = "Save") { saveLoop() }.also { saveBtn = it },
             iconKey(R.drawable.ic_lock, iconDp = 26, text = "Lock") { lockOverlay.visibility = View.VISIBLE; hideKeyboard() })
 
         // this song's saved loops, right under the controls
@@ -1625,6 +1624,15 @@ class MainActivity : ComponentActivity() {
         durText.text = if (dur > 0) fmt(dur, false) else ""
         nowText.text = title
         nowAnim?.let { if (playing) it.resume() else it.pause() }
+        val aa0 = a
+        val bb0 = b
+        val isSaved = videoId != null && aa0 != null && bb0 != null &&
+            saved.any { it.id == videoId && abs(it.a - aa0) < 0.05f && abs(it.b - bb0) < 0.05f }
+        saveBtn.bg(if (isSaved) Colors.MARK else Colors.KEY)
+        saveBtn.tint(if (isSaved) Colors.MARK_INK else Colors.INK)
+        saveBtn.txt.setTextColor(if (isSaved) Colors.MARK_INK else Colors.INK)
+        saveBtn.text(if (isSaved) "Saved" else "Save")
+        if (landscape) saveBtn.txt.visibility = View.GONE
         renderLoopChips()
         val vid = videoId
         if (vid != null && vid == downloadingId) {
@@ -1964,7 +1972,7 @@ class MainActivity : ComponentActivity() {
                     isClickable = true
                     setOnClickListener { load(l.id, l.title.ifBlank { f.title }, l.a, l.b) }
                     addView(label(loopLabel(l), 18f, bold = true).apply {
-                        leadIcon(R.drawable.ic_loop_on, Colors.INK, 22)
+                        leadIcon(R.drawable.ic_loop_on, Colors.MARK, 22)
                         maxLines = 2
                         ellipsize = TextUtils.TruncateAt.END
                         includeFontPadding = false
@@ -2089,7 +2097,7 @@ class MainActivity : ComponentActivity() {
         }
         loops.forEachIndexed { i, l ->
             val active = loopOn && a == l.a && b == l.b
-            val chip = key(loopLabel(l), if (active) Colors.ACC else Colors.MARK_DARK, 48, 17f) {
+            val chip = key(loopLabel(l), if (active) Colors.MARK else Colors.MARK_DARK, 48, 17f) {
                 a = l.a
                 b = l.b
                 loopOn = true
@@ -2098,11 +2106,11 @@ class MainActivity : ComponentActivity() {
                 refresh()
             }.apply {
                 setPadding(18.dp, 0, 18.dp, 0)
-                if (active) setTextColor(Colors.ACC_INK)
+                if (active) setTextColor(Colors.MARK_INK)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 maxWidth = 280.dp
-                leadIcon(R.drawable.ic_loop_on, if (active) Colors.ACC_INK else Colors.INK, 20)
+                leadIcon(R.drawable.ic_loop_on, if (active) Colors.MARK_INK else Colors.MARK, 20)
             }
             // hold a loop: a red trash button pops up above it; tap it to delete
             chip.setOnLongClickListener {
