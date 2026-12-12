@@ -152,11 +152,13 @@ class MainActivity : ComponentActivity() {
 
         setContentView(buildUi())
         arrange(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+        showTab(0)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
                     lockOverlay.visibility == View.VISIBLE -> toast("Hold the button to unlock")
                     searchOverlay.visibility == View.VISIBLE -> closeSearch()
+                    songsScroll.visibility == View.VISIBLE -> showTab(0)
                     chaptersOverlay.visibility == View.VISIBLE -> chaptersOverlay.visibility = View.GONE
                     else -> moveTaskToBack(true) // keep the music going
                 }
@@ -292,6 +294,34 @@ class MainActivity : ComponentActivity() {
     private var landMain: LinearLayout? = null
     private var landscape = false
     private var arrangedPlayer = false
+    private lateinit var songsCol: LinearLayout
+    private lateinit var songsScroll: ScrollView
+    private lateinit var tabBar: LinearLayout
+    private lateinit var tabNow: LinearLayout
+    private lateinit var tabSongs: LinearLayout
+
+    private fun tabButton(icon: String, name: String, click: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null)
+        isClickable = true
+        setOnClickListener { click() }
+        addView(label(icon, 22f).apply { gravity = Gravity.CENTER; includeFontPadding = false })
+        addView(label(name, 13f).apply { gravity = Gravity.CENTER })
+    }
+
+    /** 0 = Now playing, 1 = My songs */
+    private fun showTab(i: Int) {
+        if (!::songsScroll.isInitialized) return
+        scroll.visibility = if (i == 0) View.VISIBLE else View.GONE
+        songsScroll.visibility = if (i == 1) View.VISIBLE else View.GONE
+        listOf(tabNow, tabSongs).forEachIndexed { j, t ->
+            val on = j == i
+            for (k in 0 until t.childCount) (t.getChildAt(k) as TextView).setTextColor(if (on) Colors.ACC else Colors.DIM)
+            (t.getChildAt(1) as TextView).typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        }
+        hideKeyboard()
+    }
     private var recent = mutableListOf<Favorite>()
     private lateinit var recentList: LinearLayout
     private lateinit var recentSection: LinearLayout
@@ -317,7 +347,29 @@ class MainActivity : ComponentActivity() {
         scroll = ScrollView(this).apply { isFillViewport = true }
         col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(col)
-        root.addView(scroll)
+        // two tabs: Now playing and My songs, with a bar at the bottom
+        songsCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12.dp, 12.dp, 12.dp, 32.dp)
+        }
+        songsScroll = ScrollView(this).apply { addView(songsCol); visibility = View.GONE }
+        val pages = FrameLayout(this).apply {
+            addView(scroll, FrameLayout.LayoutParams(-1, -1))
+            addView(songsScroll, FrameLayout.LayoutParams(-1, -1))
+        }
+        tabNow = tabButton("▶", "Now playing") { showTab(0) }
+        tabSongs = tabButton("♪", "My songs") { showTab(1) }
+        tabBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Colors.PANEL)
+            addView(tabNow, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(tabSongs, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(tabBar, LinearLayout.LayoutParams(-1, 64.dp))
+        }, FrameLayout.LayoutParams(-1, -1))
 
         // search button on the main screen (opens the search screen)
         searchBtn = key("🔍  Search songs or paste a link", Colors.PANEL, 64, 18f) { openSearch() }.apply {
@@ -406,6 +458,7 @@ class MainActivity : ComponentActivity() {
 
         favList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         favSection = buildFavSection()
+        songsCol.addView(favSection, LinearLayout.LayoutParams(-1, -2))
         updateBtn = key("⬆  Update available · tap to install", Colors.ACC, 56, 17f) { startUpdate() }.apply {
             setTextColor(Colors.ACC_INK)
             visibility = View.GONE
@@ -436,7 +489,7 @@ class MainActivity : ComponentActivity() {
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             val m = landMain ?: return@addOnLayoutChangeListener
             if (searchOverlay.visibility == View.VISIBLE) return@addOnLayoutChangeListener
-            val h = root.height - col.paddingTop - col.paddingBottom
+            val h = scroll.height - col.paddingTop - col.paddingBottom
             if (h > 0 && m.layoutParams.height != h) {
                 m.layoutParams.height = h
                 root.post { m.requestLayout() }
@@ -608,7 +661,8 @@ class MainActivity : ComponentActivity() {
 
     private fun arrange(land: Boolean) {
         landscape = land
-        detach(searchBar, playerBox, titleRow, bar, times, loopStrip, r1, r2, r3, r4, r5, favSection, recentSection, homeHint, updateBtn)
+        detach(searchBar, playerBox, titleRow, bar, times, loopStrip, r1, r2, r3, r4, r5, recentSection, homeHint, updateBtn)
+        tabBar.layoutParams = (tabBar.layoutParams as LinearLayout.LayoutParams).apply { height = if (land) 56.dp else 64.dp }
         arrangedPlayer = videoId != null
         col.removeAllViews()
         landMain = null
@@ -675,7 +729,7 @@ class MainActivity : ComponentActivity() {
                 addView(keysBig, LinearLayout.LayoutParams(-1, 0, 1.3f).apply { topMargin = 8.dp })
                 addView(keysSmall, LinearLayout.LayoutParams(-1, 0, 0.9f).apply { topMargin = 10.dp })
             }
-            val h = (if (root.height > 0) root.height else resources.displayMetrics.heightPixels) - 20.dp
+            val h = (if (scroll.height > 0) scroll.height else resources.displayMetrics.heightPixels - 56.dp) - 20.dp
             col.add(main, height = h)
             landMain = main
             col.add(updateBtn, top = 16, height = 56.dp)
@@ -691,9 +745,8 @@ class MainActivity : ComponentActivity() {
             (rc.parent as? ViewGroup)?.removeView(rc)
             col.add(rc, top = 16)
         }
-        if (!arrangedPlayer && recent.isEmpty() && favs.isEmpty() && rc == null) col.add(homeHint, top = 40)
+        if (!arrangedPlayer && recent.isEmpty() && rc == null) col.add(homeHint, top = 40)
         if (recent.isNotEmpty()) col.add(recentSection, top = if (arrangedPlayer) 26 else 20)
-        col.add(favSection, top = 26)
     }
 
     private fun hideBars(on: Boolean) {
@@ -1112,6 +1165,7 @@ class MainActivity : ComponentActivity() {
 
     private fun load(id: String, t: String, a0: Float? = null, b0: Float? = null, startAt: Float? = null, autoplay: Boolean = true) {
         val token = ++loadToken
+        showTab(0)
         videoId = id
         expandedId = null // close any open song in My songs
         val stat = stats.getOrPut(id) { longArrayOf(0, 0) }
