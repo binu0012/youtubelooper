@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
     private var curAt = 0L
     private var dur = 0f
     private var lastSeekAt = 0L
+    private var jumpAt = 0L
     private var serviceOn = false
     private var musicMode = true
     private var searchToken = 0
@@ -250,6 +251,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var r2: LinearLayout
     private lateinit var r3: LinearLayout
     private lateinit var r4: LinearLayout
+    private lateinit var r5: LinearLayout
     private lateinit var favSection: LinearLayout
     private lateinit var loopStrip: android.widget.HorizontalScrollView
     private lateinit var loopChips: LinearLayout
@@ -348,6 +350,9 @@ class MainActivity : ComponentActivity() {
             key("A +½s", size = 16f) { nudge(true, 0.5f) },
             key("B −½s", size = 16f) { nudge(false, -0.5f) },
             key("B +½s", size = 16f) { nudge(false, 0.5f) })
+        r5 = keyRow(10,
+            key("⏪ 10s", size = 18f) { skip(-10f) },
+            key("10s ⏩", size = 18f) { skip(10f) })
         r4 = keyRow(10,
             key("⏮ To A") { seek(a ?: 0f) },
             key("★ Save") { saveLoop() },
@@ -561,7 +566,7 @@ class MainActivity : ComponentActivity() {
 
     private fun arrange(land: Boolean) {
         landscape = land
-        detach(searchBar, playerBox, titleRow, bar, times, loopStrip, r1, r2, r3, r4, favSection, recentSection, homeHint)
+        detach(searchBar, playerBox, titleRow, bar, times, loopStrip, r1, r2, r3, r4, r5, favSection, recentSection, homeHint)
         arrangedPlayer = videoId != null
         col.removeAllViews()
         landMain = null
@@ -582,7 +587,7 @@ class MainActivity : ComponentActivity() {
                 col.add(bar, top = 10, height = 56.dp)
                 col.add(times, top = 4)
                 col.add(loopStrip, top = 10, height = 52.dp)
-                listOf(r1 to 96, r2 to 84, r3 to 60, r4 to 64).forEachIndexed { i, (r, h) ->
+                listOf(r5 to 60, r1 to 96, r2 to 84, r3 to 60, r4 to 64).forEachIndexed { i, (r, h) ->
                     sizeRow(r, h)
                     col.add(r, top = if (i == 0) 14 else 10, height = h.dp)
                 }
@@ -604,7 +609,7 @@ class MainActivity : ComponentActivity() {
                 addView(titleRow, LinearLayout.LayoutParams(0, -1, 1.1f).apply { marginStart = 12.dp })
             }
             // big keys: Play, Loop, Set A, Set B in one row
-            sizeRow(r1, null); sizeRow(r2, null); sizeRow(r3, null); sizeRow(r4, null)
+            sizeRow(r1, null); sizeRow(r2, null); sizeRow(r3, null); sizeRow(r4, null); sizeRow(r5, null)
             val keysBig = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 addView(r1, LinearLayout.LayoutParams(0, -1, 1f))
@@ -614,6 +619,7 @@ class MainActivity : ComponentActivity() {
             val keysSmall = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 addView(r3, LinearLayout.LayoutParams(0, -1, 4f))
+                addView(r5, LinearLayout.LayoutParams(0, -1, 2f).apply { marginStart = 12.dp })
                 addView(r4, LinearLayout.LayoutParams(0, -1, 3f).apply { marginStart = 12.dp })
             }
             val main = LinearLayout(this).apply {
@@ -763,12 +769,40 @@ class MainActivity : ComponentActivity() {
             val aa = a
             val bb = b
             if (direct && dur <= 0f && exo.duration != C.TIME_UNSET && exo.duration > 0) { dur = exo.duration / 1000f; refresh() }
-            if (loopOn && playing && aa != null && bb != null && bb > aa && now() >= bb) seek(aa)
+            if (loopOn && playing && aa != null && bb != null && bb > aa && now() >= bb) {
+                seek(aa)
+                jumpAt = SystemClock.elapsedRealtime()
+            }
+            if (direct) smoothLoopVolume(aa, bb)
             curText.text = fmt(now(), true)
             bar.position = now()
             bar.invalidate()
             ui.postDelayed(this, if (direct) 20L else 40L)
         }
+    }
+
+    /**
+     * Smooth loop jump (ad-free player): quick fade-out just before B,
+     * then a quick fade-in after jumping back to A, so there's no click.
+     */
+    private fun smoothLoopVolume(aa: Float?, bb: Float?) {
+        val fadeOut = 0.08f
+        val fadeIn = 0.12f
+        val since = (SystemClock.elapsedRealtime() - jumpAt) / 1000f
+        var v = if (since < fadeIn) since / fadeIn else 1f
+        if (loopOn && playing && aa != null && bb != null && bb - aa > 0.6f) {
+            val rem = bb - now()
+            if (rem in 0f..fadeOut) v = minOf(v, rem / fadeOut)
+        }
+        v = v.coerceIn(0f, 1f)
+        if (abs(exo.volume - v) > 0.01f) exo.volume = v
+    }
+
+    /** Jump back or forward by a few seconds. */
+    private fun skip(by: Float) {
+        if (!ready()) return
+        val max = if (dur > 0f) dur - 0.5f else Float.MAX_VALUE
+        seek((now() + by).coerceIn(0f, max))
     }
 
     private fun seek(t: Float) {
