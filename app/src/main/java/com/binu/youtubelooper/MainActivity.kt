@@ -247,6 +247,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var r3: LinearLayout
     private lateinit var r4: LinearLayout
     private lateinit var favSection: LinearLayout
+    private lateinit var loopStrip: android.widget.HorizontalScrollView
+    private lateinit var loopChips: LinearLayout
+    private var chipKey = ""
     private lateinit var unlockBtn: Button
     private var landMain: LinearLayout? = null
     private var landscape = false
@@ -337,6 +340,14 @@ class MainActivity : ComponentActivity() {
             key("⏮ To A") { seek(a ?: 0f) },
             key("★ Save") { saveLoop() },
             key("🔒 Lock") { lockOverlay.visibility = View.VISIBLE; hideKeyboard() })
+
+        // this song's saved loops, right under the controls
+        loopChips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        loopStrip = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(loopChips, android.widget.FrameLayout.LayoutParams(-2, -1))
+            visibility = View.GONE
+        }
 
         favList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         favSection = section("My songs", favList)
@@ -472,7 +483,7 @@ class MainActivity : ComponentActivity() {
 
     private fun arrange(land: Boolean) {
         landscape = land
-        detach(searchBar, playerBox, titleRow, bar, times, r1, r2, r3, r4, favSection)
+        detach(searchBar, playerBox, titleRow, bar, times, loopStrip, r1, r2, r3, r4, favSection)
         col.removeAllViews()
         landMain = null
         hideBars(land)
@@ -490,6 +501,7 @@ class MainActivity : ComponentActivity() {
             col.add(titleRow, top = 8, height = 56.dp)
             col.add(bar, top = 10, height = 56.dp)
             col.add(times, top = 4)
+            col.add(loopStrip, top = 10, height = 52.dp)
             listOf(r1 to 96, r2 to 84, r3 to 60, r4 to 64).forEachIndexed { i, (r, h) ->
                 sizeRow(r, h)
                 col.add(r, top = if (i == 0) 14 else 10, height = h.dp)
@@ -522,6 +534,7 @@ class MainActivity : ComponentActivity() {
                 addView(top, LinearLayout.LayoutParams(-1, 56.dp))
                 addView(bar, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 10.dp })
                 addView(times, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 2.dp })
+                addView(loopStrip, LinearLayout.LayoutParams(-1, 48.dp).apply { topMargin = 6.dp })
                 addView(keysBig, LinearLayout.LayoutParams(-1, 0, 1.3f).apply { topMargin = 8.dp })
                 addView(keysSmall, LinearLayout.LayoutParams(-1, 0, 0.9f).apply { topMargin = 10.dp })
             }
@@ -835,6 +848,7 @@ class MainActivity : ComponentActivity() {
         abText.text = if (a == null && b == null) "" else "A ${a?.let { fmt(it, true) } ?: "–"}  B ${b?.let { fmt(it, true) } ?: "–"}"
         durText.text = if (dur > 0) fmt(dur, false) else ""
         nowText.text = title
+        renderLoopChips()
         // fill in a song's name if it was added before the name loaded
         val fi = favs.indexOfFirst { it.id == videoId && it.title.isBlank() }
         if (fi >= 0 && title.isNotBlank()) {
@@ -948,6 +962,32 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun renderSaved() = renderFavs()
+
+    /** Chips for the playing song's saved loops. Tap one to loop it right away. */
+    private fun renderLoopChips() {
+        val id = videoId
+        val loops = if (id == null) emptyList() else saved.filter { it.id == id }.sortedWith(compareBy({ it.a }, { it.b }))
+        val k = "$id|${loops.joinToString { "${it.a}-${it.b}" }}|$a|$b|$loopOn"
+        if (k == chipKey) return
+        chipKey = k
+        loopChips.removeAllViews()
+        loopStrip.visibility = if (loops.isEmpty()) View.GONE else View.VISIBLE
+        loops.forEachIndexed { i, l ->
+            val active = loopOn && a == l.a && b == l.b
+            val chip = key("🔁 ${fmt(l.a, true)} – ${fmt(l.b, true)}", if (active) Colors.ACC else Colors.MARK_DARK, 48, 17f) {
+                a = l.a
+                b = l.b
+                loopOn = true
+                seek(l.a)
+                if (!playing) togglePlay()
+                refresh()
+            }.apply {
+                setPadding(18.dp, 0, 18.dp, 0)
+                if (active) setTextColor(Colors.ACC_INK)
+            }
+            loopChips.addView(chip, LinearLayout.LayoutParams(-2, -1).apply { if (i > 0) marginStart = 10.dp })
+        }
+    }
 
     /** A song tile: name (up to 2 lines) with an optional small line under it, evenly padded. */
     private fun songCard(title: String, sub: String?, active: Boolean, click: () -> Unit) =
