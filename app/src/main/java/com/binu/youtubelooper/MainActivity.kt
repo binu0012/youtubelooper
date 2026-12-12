@@ -89,8 +89,8 @@ class MainActivity : ComponentActivity() {
     private var downloadingId: String? = null
     private var dlPct = 0
     private var dlConfirmAt = 0L
-    private lateinit var dlBtn: Button
-    private lateinit var plBtn: Button
+    private lateinit var dlBtn: IconKey
+    private lateinit var plBtn: IconKey
     private var playlists = mutableListOf<Playlist>()
     private var stats = mutableMapOf<String, LongArray>()
     private var favFilter = "all"
@@ -117,12 +117,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var curText: TextView
     private lateinit var abText: TextView
     private lateinit var durText: TextView
-    private lateinit var playBtn: Button
-    private lateinit var loopBtn: Button
+    private lateinit var playBtn: IconKey
+    private lateinit var loopBtn: IconKey
     private lateinit var setABtn: Button
     private lateinit var setBBtn: Button
     private lateinit var favList: LinearLayout
-    private lateinit var heartBtn: Button
+    private lateinit var heartBtn: IconKey
     private lateinit var lockOverlay: FrameLayout
     private lateinit var scroll: ScrollView
 
@@ -300,14 +300,53 @@ class MainActivity : ComponentActivity() {
     private lateinit var tabNow: LinearLayout
     private lateinit var tabSongs: LinearLayout
 
-    private fun tabButton(icon: String, name: String, click: () -> Unit) = LinearLayout(this).apply {
+    private fun tabButton(icon: Int, name: String, click: () -> Unit) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null)
         isClickable = true
         setOnClickListener { click() }
-        addView(label(icon, 22f).apply { gravity = Gravity.CENTER; includeFontPadding = false })
-        addView(label(name, 13f).apply { gravity = Gravity.CENTER })
+        addView(ImageView(this@MainActivity).apply { setImageResource(icon) }, LinearLayout.LayoutParams(26.dp, 26.dp))
+        addView(label(name, 13f).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 2.dp })
+    }
+
+    /** Flat button with a white icon and an optional label. */
+    inner class IconKey(icon: Int, private var color: Int, iconDp: Int, text: String?, labelFirst: Boolean = false) :
+        LinearLayout(this@MainActivity) {
+        val img = ImageView(this@MainActivity).apply { setImageResource(icon) }
+        val txt = label(text ?: "", 18f, bold = true).apply { includeFontPadding = false }
+        init {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setPadding(8.dp, 0, 8.dp, 0)
+            bg(color)
+            val iv = LayoutParams(iconDp.dp, iconDp.dp)
+            val tv = LayoutParams(-2, -2)
+            if (text == null) txt.visibility = View.GONE
+            if (labelFirst) {
+                addView(txt, tv); addView(img, iv.apply { marginStart = 8.dp })
+            } else {
+                addView(img, iv); addView(txt, tv.apply { marginStart = 8.dp })
+            }
+        }
+        fun bg(c: Int) { color = c; background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), bgShape(c), null) }
+        fun icon(res: Int) { img.setImageResource(res); img.visibility = View.VISIBLE }
+        fun tint(c: Int) { img.imageTintList = ColorStateList.valueOf(c) }
+        fun text(t: String?) { txt.text = t ?: ""; txt.visibility = if (t == null) View.GONE else View.VISIBLE }
+    }
+
+    private fun iconKey(icon: Int, color: Int = Colors.KEY, iconDp: Int = 30, text: String? = null, labelFirst: Boolean = false, click: () -> Unit) =
+        IconKey(icon, color, iconDp, text, labelFirst).apply { setOnClickListener { click() } }
+
+    /** Small flat icon in front of a text button or label. */
+    private fun TextView.leadIcon(res: Int, tint: Int = Colors.INK, sizeDp: Int = 20) {
+        val d = getDrawable(res)!!.mutate()
+        d.setBounds(0, 0, sizeDp.dp, sizeDp.dp)
+        d.setTint(tint)
+        setCompoundDrawablesRelative(d, null, null, null)
+        compoundDrawablePadding = 10.dp
     }
 
     /** 0 = Now playing, 1 = My songs */
@@ -317,7 +356,8 @@ class MainActivity : ComponentActivity() {
         songsScroll.visibility = if (i == 1) View.VISIBLE else View.GONE
         listOf(tabNow, tabSongs).forEachIndexed { j, t ->
             val on = j == i
-            for (k in 0 until t.childCount) (t.getChildAt(k) as TextView).setTextColor(if (on) Colors.ACC else Colors.DIM)
+            (t.getChildAt(0) as ImageView).imageTintList = ColorStateList.valueOf(if (on) Colors.ACC else Colors.DIM)
+            (t.getChildAt(1) as TextView).setTextColor(if (on) Colors.ACC else Colors.DIM)
             (t.getChildAt(1) as TextView).typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
         hideKeyboard()
@@ -357,8 +397,8 @@ class MainActivity : ComponentActivity() {
             addView(scroll, FrameLayout.LayoutParams(-1, -1))
             addView(songsScroll, FrameLayout.LayoutParams(-1, -1))
         }
-        tabNow = tabButton("▶", "Now playing") { showTab(0) }
-        tabSongs = tabButton("♪", "My songs") { showTab(1) }
+        tabNow = tabButton(R.drawable.ic_play, "Now playing") { showTab(0) }
+        tabSongs = tabButton(R.drawable.ic_note, "My songs") { showTab(1) }
         tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Colors.PANEL)
@@ -372,7 +412,8 @@ class MainActivity : ComponentActivity() {
         }, FrameLayout.LayoutParams(-1, -1))
 
         // search button on the main screen (opens the search screen)
-        searchBtn = key("🔍  Search songs or paste a link", Colors.PANEL, 64, 18f) { openSearch() }.apply {
+        searchBtn = key("Search songs or paste a link", Colors.PANEL, 64, 18f) { openSearch() }.apply {
+            leadIcon(R.drawable.ic_search, Colors.DIM, 24)
             setTextColor(Colors.DIM)
             typeface = Typeface.DEFAULT
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -384,7 +425,7 @@ class MainActivity : ComponentActivity() {
         searchBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(searchBtn, LinearLayout.LayoutParams(0, -1, 1f))
-            addView(key("🎤", size = 24f) { voiceSearch() }, LinearLayout.LayoutParams(72.dp, -1).apply { marginStart = 8.dp })
+            addView(iconKey(R.drawable.ic_mic, iconDp = 30) { voiceSearch() }, LinearLayout.LayoutParams(72.dp, -1).apply { marginStart = 8.dp })
         }
 
         // player
@@ -401,9 +442,9 @@ class MainActivity : ComponentActivity() {
         playerBox.addView(empty, FrameLayout.LayoutParams(-1, -1))
 
         nowText = label("", 17f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-        heartBtn = key("♡", Colors.PANEL, 56, 26f) { toggleFav() }
-        dlBtn = key("⬇", Colors.PANEL, 56, 22f) { toggleDownload() }
-        plBtn = key("☰+", Colors.PANEL, 56, 18f) { videoId?.let { pickPlaylists(it, title) } ?: toast("Pick a song first") }
+        heartBtn = iconKey(R.drawable.ic_heart_border, Colors.PANEL, 28) { toggleFav() }
+        dlBtn = iconKey(R.drawable.ic_download, Colors.PANEL, 28) { toggleDownload() }
+        plBtn = iconKey(R.drawable.ic_playlist_add, Colors.PANEL, 28) { videoId?.let { pickPlaylists(it, title) } ?: toast("Pick a song first") }
         titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -429,8 +470,8 @@ class MainActivity : ComponentActivity() {
         }
 
         // big keys
-        playBtn = key("▶ Play", size = 26f) { togglePlay() }
-        loopBtn = key("Loop off", size = 24f) { toggleLoop() }
+        playBtn = iconKey(R.drawable.ic_play, iconDp = 48) { togglePlay() }
+        loopBtn = iconKey(R.drawable.ic_loop_off, iconDp = 44) { toggleLoop() }
         r1 = keyRow(12, playBtn, loopBtn)
         setABtn = key("Set A", Colors.MARK_DARK, size = 24f) { setA() }
         setBBtn = key("Set B", Colors.MARK_DARK, size = 24f) { setB() }
@@ -441,12 +482,12 @@ class MainActivity : ComponentActivity() {
             key("B −½s", size = 16f) { nudge(false, -0.5f) },
             key("B +½s", size = 16f) { nudge(false, 0.5f) })
         r5 = keyRow(10,
-            key("⏪ 10s", size = 18f) { skip(-10f) },
-            key("10s ⏩", size = 18f) { skip(10f) })
+            iconKey(R.drawable.ic_replay, iconDp = 32, text = "10s") { skip(-10f) },
+            iconKey(R.drawable.ic_forward, iconDp = 32, text = "10s", labelFirst = true) { skip(10f) })
         r4 = keyRow(10,
-            key("⏮ To A") { seek(a ?: 0f) },
-            key("★ Save") { saveLoop() },
-            key("🔒 Lock") { lockOverlay.visibility = View.VISIBLE; hideKeyboard() })
+            iconKey(R.drawable.ic_to_a, iconDp = 26, text = "To A") { seek(a ?: 0f) },
+            iconKey(R.drawable.ic_star, iconDp = 26, text = "Save") { saveLoop() },
+            iconKey(R.drawable.ic_lock, iconDp = 26, text = "Lock") { lockOverlay.visibility = View.VISIBLE; hideKeyboard() })
 
         // this song's saved loops, right under the controls
         loopChips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -465,7 +506,7 @@ class MainActivity : ComponentActivity() {
         }
         recentList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         recentSection = section("Recently played", recentList)
-        homeHint = label("Search or tap 🎤 to find a song.\nSongs you play show up here.", 18f, Colors.DIM).apply {
+        homeHint = label("Search or tap the mic to find a song.\nSongs you play show up here.", 18f, Colors.DIM).apply {
             gravity = Gravity.CENTER
         }
 
@@ -526,8 +567,8 @@ class MainActivity : ComponentActivity() {
                 } else false
             }
         }
-        val back = key("←", size = 24f) { closeSearch() }
-        val go = key("🎤", size = 22f) { voiceSearch() }
+        val back = iconKey(R.drawable.ic_back, iconDp = 28) { closeSearch() }
+        val go = iconKey(R.drawable.ic_mic, iconDp = 28) { voiceSearch() }
         modeBtn = key(if (musicMode) "Songs" else "Videos", size = 16f) {
             musicMode = !musicMode
             modeBtn.text = if (musicMode) "Songs" else "Videos"
@@ -589,7 +630,7 @@ class MainActivity : ComponentActivity() {
         box.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(key("←", size = 24f) { chaptersOverlay.visibility = View.GONE }, LinearLayout.LayoutParams(64.dp, 64.dp))
+            addView(iconKey(R.drawable.ic_back, iconDp = 28) { chaptersOverlay.visibility = View.GONE }, LinearLayout.LayoutParams(64.dp, 64.dp))
             addView(label("Chapters", 22f, bold = true), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 16.dp })
         }, LinearLayout.LayoutParams(-1, 64.dp))
         chapterRows = LinearLayout(this).apply {
@@ -614,7 +655,7 @@ class MainActivity : ComponentActivity() {
                 if (!playing) togglePlay()
                 chaptersOverlay.visibility = View.GONE
             }
-            val loopBtn = key("🔁", Colors.MARK_DARK, 64, 22f) {
+            val loopBtn = iconKey(R.drawable.ic_loop_on, Colors.MARK_DARK, 30) {
                 chaptersOverlay.visibility = View.GONE
                 loopChapter(i)
             }
@@ -1051,11 +1092,11 @@ class MainActivity : ComponentActivity() {
             addView(thumb, LinearLayout.LayoutParams(104.dp, 104.dp))
             addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 14.dp })
         }
-        val resume = key("▶  Resume", Colors.ACC, 72, 22f) {
+        val resume = iconKey(R.drawable.ic_play, Colors.ACC, 34, "Resume") {
             load(id, t, aa, bb, startAt = pos, autoplay = true)
             loopOn = loop
             refresh()
-        }.apply { setTextColor(Colors.ACC_INK) }
+        }.apply { txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f) }
         resumeCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = bgShape(Colors.PANEL, 20)
@@ -1372,9 +1413,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refresh() {
-        playBtn.text = if (playing) "⏸ Pause" else "▶ Play"
-        loopBtn.text = if (loopOn) "🔁 Loop on" else "Loop off"
-        if (loopOn) loopBtn.recolor(Colors.ACC, Colors.ACC_INK) else loopBtn.recolor(Colors.KEY)
+        playBtn.icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        loopBtn.icon(if (loopOn) R.drawable.ic_loop_on else R.drawable.ic_loop_off)
+        loopBtn.bg(if (loopOn) Colors.ACC else Colors.KEY)
         setABtn.text = a?.let { "A " + fmt(it, true) } ?: "Set A"
         setBBtn.text = b?.let { "B " + fmt(it, true) } ?: "Set B"
         if (a != null) setABtn.recolor(Colors.MARK, Colors.MARK_INK) else setABtn.recolor(Colors.MARK_DARK)
@@ -1384,13 +1425,17 @@ class MainActivity : ComponentActivity() {
         nowText.text = title
         renderLoopChips()
         val vid = videoId
-        dlBtn.text = when {
-            vid != null && vid == downloadingId -> "$dlPct%"
-            vid != null && offline.has(vid) -> "✓"
-            else -> "⬇"
+        if (vid != null && vid == downloadingId) {
+            dlBtn.img.visibility = View.GONE
+            dlBtn.text("$dlPct%")
+            dlBtn.txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            (dlBtn.txt.layoutParams as LinearLayout.LayoutParams).marginStart = 0
+        } else {
+            val isOff = vid != null && offline.has(vid)
+            dlBtn.text(null)
+            dlBtn.icon(if (isOff) R.drawable.ic_download_done else R.drawable.ic_download)
+            dlBtn.tint(if (isOff) Colors.ACC else Colors.INK)
         }
-        dlBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (vid != null && vid == downloadingId) 15f else 22f)
-        dlBtn.setTextColor(if (vid != null && offline.has(vid)) Colors.ACC else Colors.INK)
         pushMedia()
         val ri = recent.indexOfFirst { it.id == videoId && it.title.isBlank() }
         if (ri >= 0 && title.isNotBlank()) {
@@ -1406,8 +1451,8 @@ class MainActivity : ComponentActivity() {
             renderFavs()
         }
         val isFav = videoId != null && favs.any { it.id == videoId }
-        heartBtn.text = if (isFav) "♥" else "♡"
-        heartBtn.setTextColor(if (isFav) Colors.MARK else Colors.INK)
+        heartBtn.icon(if (isFav) R.drawable.ic_heart else R.drawable.ic_heart_border)
+        heartBtn.tint(if (isFav) Colors.ACC else Colors.INK)
         bar.duration = dur
         bar.chapters = chapters
         bar.a = a
@@ -1467,7 +1512,8 @@ class MainActivity : ComponentActivity() {
             addView(sortBtn, LinearLayout.LayoutParams(-2, 48.dp))
         }
         val search = EditText(this).apply {
-            hint = "🔍  Search my songs"
+            hint = "Search my songs"
+            leadIcon(R.drawable.ic_search, Colors.DIM, 22)
             setHintTextColor(Colors.DIM)
             setTextColor(Colors.INK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
@@ -1517,7 +1563,7 @@ class MainActivity : ComponentActivity() {
         sortBtn.text = "⇅ " + (sortNames[favSort] ?: "Sort")
         favChips.removeAllViews()
         if (favFilter.startsWith("pl:") && playlists.none { "pl:${it.name}" == favFilter }) favFilter = "all"
-        val chips = mutableListOf("all" to "All", "loops" to "🔁 With loops", "offline" to "✓ Offline")
+        val chips = mutableListOf("all" to "All", "loops" to "With loops", "offline" to "✓ Offline")
         playlists.forEach { chips.add("pl:${it.name}" to "☰ ${it.name}") }
         chips.forEachIndexed { i, (k, text) ->
             val active = favFilter == k
@@ -1705,7 +1751,8 @@ class MainActivity : ComponentActivity() {
                     background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), bgShape(Colors.MARK_DARK), null)
                     isClickable = true
                     setOnClickListener { load(l.id, l.title.ifBlank { f.title }, l.a, l.b) }
-                    addView(label("🔁  ${loopLabel(l)}", 18f, bold = true).apply {
+                    addView(label(loopLabel(l), 18f, bold = true).apply {
+                        leadIcon(R.drawable.ic_loop_on, Colors.INK, 22)
                         maxLines = 2
                         ellipsize = TextUtils.TruncateAt.END
                         includeFontPadding = false
@@ -1760,13 +1807,14 @@ class MainActivity : ComponentActivity() {
         val hasChapters = chapters.size > 1
         loopStrip.visibility = if (loops.isEmpty() && !hasChapters) View.GONE else View.VISIBLE
         if (hasChapters) {
-            loopChips.addView(key("☰ Chapters", Colors.KEY, 48, 17f) { openChapters() }.apply {
+            loopChips.addView(key("Chapters", Colors.KEY, 48, 17f) { openChapters() }.apply {
+                leadIcon(R.drawable.ic_chapters, Colors.INK, 22)
                 setPadding(18.dp, 0, 18.dp, 0)
             }, LinearLayout.LayoutParams(-2, -1))
         }
         loops.forEachIndexed { i, l ->
             val active = loopOn && a == l.a && b == l.b
-            val chip = key("🔁 ${loopLabel(l)}", if (active) Colors.ACC else Colors.MARK_DARK, 48, 17f) {
+            val chip = key(loopLabel(l), if (active) Colors.ACC else Colors.MARK_DARK, 48, 17f) {
                 a = l.a
                 b = l.b
                 loopOn = true
@@ -1779,13 +1827,14 @@ class MainActivity : ComponentActivity() {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 maxWidth = 280.dp
+                leadIcon(R.drawable.ic_loop_on, if (active) Colors.ACC_INK else Colors.INK, 20)
             }
             // hold a loop to delete it
             chip.setOnLongClickListener {
                 chip.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 dialog()
                     .setTitle("Delete this loop?")
-                    .setMessage("🔁 ${loopLabel(l)}")
+                    .setMessage(loopLabel(l))
                     .setPositiveButton("Delete") { _, _ ->
                         saved.remove(l)
                         store.save(saved)
@@ -1938,7 +1987,7 @@ class MainActivity : ComponentActivity() {
         val fresh = live.filter { s -> past.none { it.equals(s, ignoreCase = true) } }.take(6)
 
         past.forEach { h ->
-            val pick = suggestRow("🕘  $h") { pickSuggestion(h) }
+            val pick = suggestRow(h) { pickSuggestion(h) }.apply { leadIcon(R.drawable.ic_history, Colors.DIM, 22) }
             val del = key("✕", Colors.PANEL, 56, 18f) {
                 history.remove(h)
                 store.saveHistory(history)
@@ -1950,7 +1999,7 @@ class MainActivity : ComponentActivity() {
                 addView(del, LinearLayout.LayoutParams(56.dp, 56.dp))
             })
         }
-        fresh.forEach { s -> suggest.add(suggestRow("🔍  $s") { pickSuggestion(s) }) }
+        fresh.forEach { s -> suggest.add(suggestRow(s) { pickSuggestion(s) }.apply { leadIcon(R.drawable.ic_search, Colors.DIM, 22) }) }
         if (q.isEmpty() && history.isNotEmpty()) {
             suggest.add(suggestRow("Clear search history", Colors.DIM) {
                 history.clear()
