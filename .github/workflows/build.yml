@@ -1,0 +1,52 @@
+name: Build app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.2"
+
+      - name: Build APK
+        run: |
+          set -o pipefail
+          gradle --no-daemon assembleDebug 2>&1 | tee build.log
+
+      - name: Publish download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk YouTubeLooper.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest YouTubeLooper.apk \
+            --title "YouTube Looper (build ${{ github.run_number }})" \
+            --notes "Tap YouTubeLooper.apk below to download, then open it to install."
+
+      # If the build fails, save the log to a branch so it can be read and fixed.
+      - name: Save failure log
+        if: failure()
+        run: |
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          git checkout --orphan ci-log
+          git rm -rq --cached .
+          tail -c 200000 build.log > failure.log || echo "no log" > failure.log
+          git add failure.log
+          git commit -qm "Build log for run ${{ github.run_number }}"
+          git push -f origin ci-log
