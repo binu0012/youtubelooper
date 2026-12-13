@@ -971,7 +971,8 @@ class MainActivity : ComponentActivity() {
         if (!arrangedPlayer || searchOverlay.visibility == View.VISIBLE || scroll.height == 0) return
         val lp = playerBox.layoutParams as? LinearLayout.LayoutParams ?: return
         val w = resources.displayMetrics.widthPixels - 24.dp
-        val strip = if (loopStrip.visibility == View.VISIBLE) 10.dp + 52.dp else 0
+        // count the loop row even while comments hide it, so the cover doesn't jump in size
+        val strip = if (loopStrip.visibility == View.VISIBLE || showingComments) 10.dp + 52.dp else 0
         val above = col.paddingTop + 64.dp + 12.dp +          // search, gap
             8.dp + 56.dp + 10.dp + 56.dp + 4.dp + times.height.coerceAtLeast(24.dp) + strip +
             14.dp + 88.dp + 10.dp + 80.dp + 8.dp               // Play/Loop, A/B, breathing room
@@ -990,6 +991,7 @@ class MainActivity : ComponentActivity() {
         // landscape has no comments: always come back to the controls side
         if (land && showingComments) {
             showingComments = false
+            loopStrip.visibility = if (videoId != null) View.VISIBLE else View.GONE
             cardFront.visibility = View.VISIBLE; cardBack.visibility = View.GONE
             cardFront.rotationY = 0f; cardBack.rotationY = 0f
             updateFlipHint()
@@ -1939,6 +1941,15 @@ class MainActivity : ComponentActivity() {
             }.start()
         showingComments = !showingComments
         updateFlipHint()
+        // comments side: the saved-loops row steps aside and the card grows up into its space
+        android.transition.TransitionManager.beginDelayedTransition(col,
+            android.transition.ChangeBounds().setDuration(320).setInterpolator(android.view.animation.DecelerateInterpolator()))
+        val hasSong = videoId != null
+        loopStrip.visibility = if (showingComments || !hasSong) View.GONE else View.VISIBLE
+        (flipCard.layoutParams as? LinearLayout.LayoutParams)?.let {
+            it.height = (88 + 80 + 60 + 64 + 30).dp + (if (showingComments) 62.dp else 0)
+            flipCard.layoutParams = it
+        }
         if (showingComments && commentsFor != videoId) loadComments(true)
     }
 
@@ -2823,7 +2834,7 @@ class MainActivity : ComponentActivity() {
         loopChips.removeAllViews()
         val hasChapters = chapters.size > 1
         // always shown once a song is loaded: chapters + loops, or a hint box when there are no loops
-        loopStrip.visibility = if (id == null) View.GONE else View.VISIBLE
+        loopStrip.visibility = if (id == null || showingComments) View.GONE else View.VISIBLE
         if (hasChapters) {
             loopChips.addView(key("Chapters", Colors.KEY, 48, 17f) { openChapters() }.apply {
                 leadIcon(R.drawable.ic_chapters, Colors.INK, 22)
