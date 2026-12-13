@@ -1750,12 +1750,12 @@ class MainActivity : ComponentActivity() {
         } else if (playing) player?.pause() else player?.play()
     }
 
-    /** Whole-song repeat (hold the Loop button). It replaces A-to-B looping while it's on. */
+    /** Whole-song repeat (hold the Loop button). Turning it on clears A and B. */
     private var songLoop = false
 
     private fun setSongLoop(on: Boolean) {
         songLoop = on
-        if (on) loopOn = false   // A and B stay marked, they just aren't looping
+        if (on) { loopOn = false; a = null; b = null }   // whole-song repeat clears A and B
         if (on && !playing) togglePlay()
         toast(if (on) "Looping the whole song" else "Song loop off")
         refresh()
