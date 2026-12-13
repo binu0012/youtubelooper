@@ -288,11 +288,12 @@ class LoopGlowView(context: Context) : View(context) {
     var active = false
         set(v) {
             if (!v && field) offAt = android.os.SystemClock.uptimeMillis()
-            if (v && !field && android.os.SystemClock.uptimeMillis() - offAt < 1500) {
+            if (v && !field && !freshSong && android.os.SystemClock.uptimeMillis() - offAt < 1500) {
                 // only a blip (e.g. YouTube's player buffering after the jump back to A): keep going, no new bird
                 field = v; invalidate(); return
             }
             if (v && !field) {
+                freshSong = false
                 val now = android.os.SystemClock.uptimeMillis()
                 introStart = now
                 lastFrame = now
@@ -304,7 +305,8 @@ class LoopGlowView(context: Context) : View(context) {
             if (field != v) { field = v; invalidate() }
         }
     /** A new song is loading: its loop starting must count as a real start (bird plays), not a blip. */
-    fun newSong() { offAt = 0L }
+    fun newSong() { offAt = 0L; freshSong = true }
+    private var freshSong = false
 
     /** Play the bird again (e.g. when switching to another loop while one is already playing). */
     fun replay() {
