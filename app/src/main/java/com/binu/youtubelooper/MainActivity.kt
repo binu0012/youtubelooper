@@ -541,7 +541,7 @@ class MainActivity : ComponentActivity() {
             setPadding(12.dp, 12.dp, 12.dp, 32.dp)
         }
         songsScroll = ScrollView(this).apply { addView(songsCol); visibility = View.GONE }
-        val pages = FrameLayout(this).apply {
+        pages = FrameLayout(this).apply {
             addView(scroll, FrameLayout.LayoutParams(-1, -1))
             addView(songsScroll, FrameLayout.LayoutParams(-1, -1))
         }
@@ -553,11 +553,10 @@ class MainActivity : ComponentActivity() {
             addView(tabNow, LinearLayout.LayoutParams(0, -1, 1f))
             addView(tabSongs, LinearLayout.LayoutParams(0, -1, 1f))
         }
-        root.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(tabBar, LinearLayout.LayoutParams(-1, 64.dp))
-        }, FrameLayout.LayoutParams(-1, -1))
+        // the pages leave room at the bottom for the tab bar, which floats over them,
+        // so in comments view it can slide away (and peek back) without the page jumping
+        root.addView(pages, FrameLayout.LayoutParams(-1, -1).apply { bottomMargin = 64.dp })
+        root.addView(tabBar, FrameLayout.LayoutParams(-1, 64.dp, Gravity.BOTTOM))
 
         // search button on the main screen (opens the search screen)
         searchBtn = key("Search songs or paste a link", Colors.PANEL, 64, 18f) { openSearch() }.apply {
@@ -781,6 +780,7 @@ class MainActivity : ComponentActivity() {
         // keep the landscape layout exactly one screen tall
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (!landscape) fitPortraitPlayer()
+            if (!landscape && showingComments) resizeCommentsCard()
             val m = landMain ?: return@addOnLayoutChangeListener
             if (searchOverlay.visibility == View.VISIBLE) return@addOnLayoutChangeListener
             val h = scroll.height - col.paddingTop - col.paddingBottom
@@ -1007,7 +1007,9 @@ class MainActivity : ComponentActivity() {
             cardFront.rotationY = 0f; cardBack.rotationY = 0f
             updateFlipHint()
         }
-        tabBar.layoutParams = (tabBar.layoutParams as LinearLayout.LayoutParams).apply { height = if (land) 56.dp else 64.dp }
+        val tabH = if (land) 56.dp else 64.dp
+        tabBar.layoutParams = (tabBar.layoutParams as FrameLayout.LayoutParams).apply { height = tabH }
+        if (!tabsHidden) pages.layoutParams = (pages.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = tabH }
         arrangedPlayer = videoId != null
         col.removeAllViews()
         landMain = null
@@ -1883,6 +1885,7 @@ class MainActivity : ComponentActivity() {
     // ---------- bottom tabs: hidden in comments view, peek up near the bottom edge ----------
 
     private var tabsHidden = false
+    private lateinit var pages: FrameLayout
     private val rehideTabs = Runnable { if (showingComments && songsScroll.visibility != View.VISIBLE && !landscape) slideTabs(false) }
 
     private fun setTabsHidden(hide: Boolean) {
@@ -1890,6 +1893,10 @@ class MainActivity : ComponentActivity() {
         tabsHidden = hide
         ui.removeCallbacks(rehideTabs)
         slideTabs(!hide)
+        // comments view: the page reaches the very bottom; otherwise it stops above the tabs
+        pages.layoutParams = (pages.layoutParams as FrameLayout.LayoutParams).apply {
+            bottomMargin = if (hide) 0 else tabBar.layoutParams.height
+        }
     }
 
     /** Slide the tab bar up into view or down out of it. */
@@ -1908,8 +1915,6 @@ class MainActivity : ComponentActivity() {
                 .withEndAction {
                     tabBar.visibility = View.GONE
                     tabBar.translationY = 0f
-                    // the page just got taller: let the comments card use it
-                    if (showingComments) root.post { resizeCommentsCard() }
                 }.start()
         }
     }
@@ -2113,13 +2118,16 @@ class MainActivity : ComponentActivity() {
     private fun resizeCommentsCard() {
         val c = showingComments
         (flipCard.layoutParams as? LinearLayout.LayoutParams)?.let {
-            it.height = if (c) {
+            val want = if (c) {
                 // everything on screen except: seek bar + times, the hint under the card (bottom tabs are outside)
                 val used = col.paddingTop + 8.dp + 46.dp + 10.dp + 56.dp + 4.dp + times.height.coerceAtLeast(24.dp) +
                     14.dp + 8.dp + 20.dp + col.paddingBottom
                 (scroll.height - used).coerceAtLeast(320.dp)
             } else (88 + 80 + 60 + 64 + 30).dp
-            flipCard.layoutParams = it
+            if (abs(it.height - want) > 2) {
+                it.height = want
+                root.post { flipCard.layoutParams = it }
+            }
         }
     }
 
