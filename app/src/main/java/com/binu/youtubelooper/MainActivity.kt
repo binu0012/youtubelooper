@@ -988,7 +988,7 @@ class MainActivity : ComponentActivity() {
 
     private fun arrange(land: Boolean) {
         landscape = land
-        detach(searchBar, playerBox, titleRow, bar, times, loopStrip, r1, r2, r3, r4, r5, recentSection, homeHint, updateBtn, flipCard, flipHint)
+        detach(searchBar, playerBox, titleRow, bar, times, loopStrip, r1, r2, r3, r4, r5, recentSection, homeHint, updateBtn, flipCard, flipHint, miniBar)
         // landscape has no comments: always come back to the controls side
         if (land && showingComments) {
             showingComments = false
@@ -996,6 +996,8 @@ class MainActivity : ComponentActivity() {
             playerBox.visibility = View.VISIBLE
             titleRow.visibility = View.VISIBLE
             searchBar.visibility = View.VISIBLE
+            miniBar.visibility = View.GONE
+            renderRecent()
             cardFront.visibility = View.VISIBLE; cardBack.visibility = View.GONE
             cardFront.rotationY = 0f; cardBack.rotationY = 0f
             updateFlipHint()
@@ -1033,6 +1035,7 @@ class MainActivity : ComponentActivity() {
                 col.add(playerBox, top = 12, height = (w * 9 / 16).coerceAtMost(420.dp))
                 col.add(titleRow, top = 8)
                 titleRow.minimumHeight = 56.dp
+                col.add(miniBar, top = 8, height = 46.dp)   // only shown on the comments side
                 col.add(bar, top = 10, height = 56.dp)
                 col.add(times, top = 4)
                 col.add(loopStrip, top = 10, height = 52.dp)
@@ -1869,7 +1872,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private lateinit var miniBar: LinearLayout
+    private lateinit var miniPlay: IconKey
+
+    /** Slim "−10s | play/pause | +10s" strip that sits above the seek bar while comments are open. */
+    private fun buildMiniBar() {
+        fun divider() = View(this).apply { setBackgroundColor(0x33FFFFFF) }
+        miniPlay = iconKey(R.drawable.ic_play, Colors.PANEL, 28) { togglePlay() }
+        miniBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = bgShape(Colors.PANEL, 16)
+            clipToOutline = true
+            visibility = View.GONE
+            addView(iconKey(R.drawable.ic_replay, Colors.PANEL, 24, "10s") { skip(-10f) }.apply {
+                txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            }, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(divider(), LinearLayout.LayoutParams(1.dp, 22.dp))
+            addView(miniPlay, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(divider(), LinearLayout.LayoutParams(1.dp, 22.dp))
+            addView(iconKey(R.drawable.ic_forward, Colors.PANEL, 24, "10s", labelFirst = true) { skip(10f) }.apply {
+                txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            }, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+    }
+
     private fun buildFlipCard() {
+        buildMiniBar()
         cardFront = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         commentCount = label("", 14f, Colors.DIM)
         val header = LinearLayout(this).apply {
@@ -1968,11 +1997,13 @@ class MainActivity : ComponentActivity() {
         updateBtn.visibility = if (c || !updateReady) View.GONE else View.VISIBLE
         playerBox.visibility = if (c) View.GONE else View.VISIBLE
         titleRow.visibility = if (c) View.GONE else View.VISIBLE
+        miniBar.visibility = if (c) View.VISIBLE else View.GONE
+        recentSection.visibility = if (c || recent.none { it.id != videoId }) View.GONE else View.VISIBLE
         loopStrip.visibility = if (c || !hasSong) View.GONE else View.VISIBLE
         (flipCard.layoutParams as? LinearLayout.LayoutParams)?.let {
             it.height = if (c) {
                 // everything on screen except: seek bar + times, the hint under the card (bottom tabs are outside)
-                val used = col.paddingTop + 10.dp + 56.dp + 4.dp + times.height.coerceAtLeast(24.dp) +
+                val used = col.paddingTop + 8.dp + 46.dp + 10.dp + 56.dp + 4.dp + times.height.coerceAtLeast(24.dp) +
                     14.dp + 8.dp + 20.dp + col.paddingBottom
                 (scroll.height - used).coerceAtLeast(320.dp)
             } else (88 + 80 + 60 + 64 + 30).dp
@@ -2292,6 +2323,7 @@ class MainActivity : ComponentActivity() {
         if (::cardBack.isInitialized && showingComments && commentsFor != videoId) loadComments(true)   // starting an A-B loop (chip, chapter...) ends whole-song repeat
         playBtn.icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         coverPlayIcon.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        if (::miniPlay.isInitialized) miniPlay.icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         loopGlow.active = loopOn && playing
         // paused: keep the cover icons showing; playing: let them fade after a moment
         if (!playing && !coverIconsShown) showCoverIcons()
@@ -2715,7 +2747,7 @@ class MainActivity : ComponentActivity() {
             val card = songCard(keepFont(r.title.ifBlank { r.id }), null, false, thumbId = r.id) { load(r.id, r.title) }
             recentList.add(card, top = if (i == 0) 0 else 10)
         }
-        recentSection.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        recentSection.visibility = if (list.isEmpty() || showingComments) View.GONE else View.VISIBLE
     }
 
     /** Small floating red trash button above a view. */
