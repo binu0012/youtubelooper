@@ -2774,10 +2774,12 @@ class MainActivity : ComponentActivity() {
                 background = bgShape(0xFF000000.toInt(), 10)
                 clipToOutline = true
             }
+            val titleView = label(keepFont(r.title), 17f, bold = true).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
+            val subView = label(r.sub, 14f, Colors.DIM).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             val texts = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(label(keepFont(r.title), 17f, bold = true).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END })
-                addView(label(r.sub, 14f, Colors.DIM).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                addView(titleView)
+                addView(subView)
             }
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -2787,6 +2789,14 @@ class MainActivity : ComponentActivity() {
                 minimumHeight = 84.dp
                 isClickable = true
                 setOnClickListener { load(r.id, r.title) }
+                // hold a result to show its full title (hold again to shrink it back)
+                setOnLongClickListener { v ->
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    val open = titleView.maxLines != Int.MAX_VALUE
+                    titleView.maxLines = if (open) Int.MAX_VALUE else 3
+                    subView.maxLines = if (open) Int.MAX_VALUE else 1
+                    true
+                }
                 addView(img, LinearLayout.LayoutParams(68.dp, 68.dp))
                 addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 12.dp })
             }
