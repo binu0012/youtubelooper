@@ -1878,6 +1878,7 @@ class MainActivity : ComponentActivity() {
         commentScroll = ScrollView(this).apply {
             addView(commentList)
             isVerticalScrollBarEnabled = true
+            isNestedScrollingEnabled = true   // scroll the comments, not the whole page, when dragging inside
             setOnScrollChangeListener { v, _, y, _, _ ->
                 val child = (v as ScrollView).getChildAt(0) ?: return@setOnScrollChangeListener
                 if (y + v.height > child.height - 400.dp && !commentsLoading && commentsNext != null) loadComments(false)
