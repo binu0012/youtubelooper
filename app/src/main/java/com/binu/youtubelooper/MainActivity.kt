@@ -511,6 +511,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var homeHint: TextView
     private lateinit var updateBtn: Button
     private var updating = false
+    private var updateReady = false
 
     private fun keyRow(gap: Int, vararg views: View) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -1555,7 +1556,8 @@ class MainActivity : ComponentActivity() {
             val build = Updater.newerBuild(this) ?: return@execute
             ui.post {
                 updateBtn.text = "⬆  Update available (build $build) · tap to install"
-                updateBtn.visibility = View.VISIBLE
+                updateReady = true
+                updateBtn.visibility = if (showingComments) View.GONE else View.VISIBLE
                 arrange(landscape)
             }
         }
@@ -1963,7 +1965,7 @@ class MainActivity : ComponentActivity() {
         val c = showingComments
         val hasSong = videoId != null
         searchBar.visibility = if (c) View.GONE else View.VISIBLE
-        if (c) updateBtn.visibility = View.GONE
+        updateBtn.visibility = if (c || !updateReady) View.GONE else View.VISIBLE
         playerBox.visibility = if (c) View.GONE else View.VISIBLE
         titleRow.visibility = if (c) View.GONE else View.VISIBLE
         loopStrip.visibility = if (c || !hasSong) View.GONE else View.VISIBLE
