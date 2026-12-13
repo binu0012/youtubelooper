@@ -2774,8 +2774,10 @@ class MainActivity : ComponentActivity() {
                 background = bgShape(0xFF000000.toInt(), 10)
                 clipToOutline = true
             }
-            val titleView = label(keepFont(r.title), 17f, bold = true).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
-            val subView = label(r.sub, 14f, Colors.DIM).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            // full title shown by default (YouTube titles max out at 100 characters, about 4 lines here);
+            // only something absurdly long gets cut, and holding the card still reveals all of it
+            val titleView = label(keepFont(r.title), 17f, bold = true).apply { maxLines = 5; ellipsize = TextUtils.TruncateAt.END }
+            val subView = label(r.sub, 14f, Colors.DIM).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
             val texts = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(titleView)
@@ -2793,8 +2795,8 @@ class MainActivity : ComponentActivity() {
                 setOnLongClickListener { v ->
                     v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                     val open = titleView.maxLines != Int.MAX_VALUE
-                    titleView.maxLines = if (open) Int.MAX_VALUE else 3
-                    subView.maxLines = if (open) Int.MAX_VALUE else 1
+                    titleView.maxLines = if (open) Int.MAX_VALUE else 5
+                    subView.maxLines = if (open) Int.MAX_VALUE else 2
                     true
                 }
                 addView(img, LinearLayout.LayoutParams(68.dp, 68.dp))
