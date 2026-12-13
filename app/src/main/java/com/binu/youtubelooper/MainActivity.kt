@@ -1973,7 +1973,7 @@ class MainActivity : ComponentActivity() {
         else if (playing && coverIconsShown) scheduleHideCoverIcons()
         loopBtn.icon(when {
             songLoop -> R.drawable.ic_repeat_one     // loop arrows with a "1": the whole song
-            loopOn -> R.drawable.ic_loop_on
+            loopOn -> R.drawable.ic_loop_ab          // loop arrows with "AB": looping A to B
             else -> R.drawable.ic_loop_off
         })
         // Loop on = gold
