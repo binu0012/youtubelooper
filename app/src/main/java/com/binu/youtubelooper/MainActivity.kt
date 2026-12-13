@@ -997,6 +997,7 @@ class MainActivity : ComponentActivity() {
             titleRow.visibility = View.VISIBLE
             searchBar.visibility = View.VISIBLE
             miniBar.visibility = View.GONE
+            (bar.layoutParams as? LinearLayout.LayoutParams)?.let { it.height = 56.dp; bar.layoutParams = it }
             renderRecent()
             cardFront.visibility = View.VISIBLE; cardBack.visibility = View.GONE
             cardFront.rotationY = 0f; cardBack.rotationY = 0f
@@ -2042,12 +2043,14 @@ class MainActivity : ComponentActivity() {
         playerBox.visibility = if (c) View.GONE else View.VISIBLE
         titleRow.visibility = if (c) View.GONE else View.VISIBLE
         miniBar.visibility = if (c) View.VISIBLE else View.GONE
+        // slimmer seek bar while reading comments
+        (bar.layoutParams as? LinearLayout.LayoutParams)?.let { it.height = if (c) 32.dp else 56.dp; bar.layoutParams = it }
         recentSection.visibility = if (c || recent.none { it.id != videoId }) View.GONE else View.VISIBLE
         loopStrip.visibility = if (c || !hasSong) View.GONE else View.VISIBLE
         (flipCard.layoutParams as? LinearLayout.LayoutParams)?.let {
             it.height = if (c) {
                 // everything on screen except: seek bar + times, the hint under the card (bottom tabs are outside)
-                val used = col.paddingTop + 8.dp + 46.dp + 10.dp + 56.dp + 4.dp + times.height.coerceAtLeast(24.dp) +
+                val used = col.paddingTop + 8.dp + 46.dp + 10.dp + 32.dp + 4.dp + times.height.coerceAtLeast(24.dp) +
                     14.dp + 8.dp + 20.dp + col.paddingBottom
                 (scroll.height - used).coerceAtLeast(320.dp)
             } else (88 + 80 + 60 + 64 + 30).dp
