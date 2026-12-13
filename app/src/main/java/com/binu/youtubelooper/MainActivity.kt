@@ -1763,6 +1763,16 @@ class MainActivity : ComponentActivity() {
     /** Tap the song name: show it in full (the buttons beside it step aside), tap again or wait to go back. */
     private fun toggleTitle() {
         titleOpen = !titleOpen
+        // buttons slide off to the right (and back in) while the title smoothly takes the space
+        val slide = android.transition.TransitionSet()
+            .addTransition(android.transition.Slide(Gravity.END).apply {
+                addTarget(plBtn); addTarget(dlBtn); addTarget(heartBtn)
+            })
+            .addTransition(android.transition.Fade().apply { addTarget(plBtn); addTarget(dlBtn); addTarget(heartBtn) })
+            .addTransition(android.transition.ChangeBounds())
+            .setDuration(280)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+        android.transition.TransitionManager.beginDelayedTransition(titleRow.parent as? ViewGroup ?: titleRow, slide)
         val side = if (titleOpen) View.GONE else View.VISIBLE
         plBtn.visibility = side; dlBtn.visibility = side; heartBtn.visibility = side
         nowText.apply {
