@@ -495,6 +495,10 @@ class MainActivity : ComponentActivity() {
     /** 0 = Now playing, 1 = My songs */
     private fun showTab(i: Int) {
         if (!::songsScroll.isInitialized) return
+        if (::tabBar.isInitialized && tabsHidden) {
+            ui.removeCallbacks(rehideTabs)
+            if (i == 1) slideTabs(true) else ui.postDelayed(rehideTabs, 1500)
+        }
         scroll.visibility = if (i == 0) View.VISIBLE else View.GONE
         songsScroll.visibility = if (i == 1) View.VISIBLE else View.GONE
         listOf(tabNow, tabSongs).forEachIndexed { j, t ->
@@ -997,7 +1001,7 @@ class MainActivity : ComponentActivity() {
             titleRow.visibility = View.VISIBLE
             searchBar.visibility = View.VISIBLE
             miniBar.visibility = View.GONE
-            (bar.layoutParams as? LinearLayout.LayoutParams)?.let { it.height = 56.dp; bar.layoutParams = it }
+            setTabsHidden(false)
             renderRecent()
             cardFront.visibility = View.VISIBLE; cardBack.visibility = View.GONE
             cardFront.rotationY = 0f; cardBack.rotationY = 0f
@@ -1876,6 +1880,61 @@ class MainActivity : ComponentActivity() {
     private lateinit var miniBar: LinearLayout
     private lateinit var miniPlay: IconKey
 
+    // ---------- bottom tabs: hidden in comments view, peek up near the bottom edge ----------
+
+    private var tabsHidden = false
+    private val rehideTabs = Runnable { if (showingComments && songsScroll.visibility != View.VISIBLE && !landscape) slideTabs(false) }
+
+    private fun setTabsHidden(hide: Boolean) {
+        if (hide == tabsHidden) return
+        tabsHidden = hide
+        ui.removeCallbacks(rehideTabs)
+        slideTabs(!hide)
+    }
+
+    /** Slide the tab bar up into view or down out of it. */
+    private fun slideTabs(show: Boolean) {
+        tabBar.animate().cancel()
+        if (show) {
+            if (tabBar.visibility == View.VISIBLE && tabBar.translationY == 0f) return
+            tabBar.visibility = View.VISIBLE
+            tabBar.translationY = tabBar.height.toFloat().coerceAtLeast(64.dp.toFloat())
+            tabBar.animate().translationY(0f).setDuration(220)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        } else {
+            if (tabBar.visibility != View.VISIBLE) return
+            tabBar.animate().translationY(tabBar.height.toFloat()).setDuration(220)
+                .setInterpolator(android.view.animation.AccelerateInterpolator())
+                .withEndAction {
+                    tabBar.visibility = View.GONE
+                    tabBar.translationY = 0f
+                    // the page just got taller: let the comments card use it
+                    if (showingComments) root.post { resizeCommentsCard() }
+                }.start()
+        }
+    }
+
+    /** Finger near the bottom of the screen in comments view: show the tabs for a few seconds. */
+    private fun peekTabs() {
+        slideTabs(true)
+        ui.removeCallbacks(rehideTabs)
+        ui.postDelayed(rehideTabs, 3000)
+    }
+
+    private val rootLoc = IntArray(2)
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (tabsHidden && showingComments && !landscape &&
+            (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN || ev.actionMasked == android.view.MotionEvent.ACTION_MOVE)
+        ) {
+            root.getLocationInWindow(rootLoc)
+            val bottom = rootLoc[1] + root.height
+            if (ev.y > bottom - 80.dp) peekTabs()
+            else if (tabBar.visibility == View.VISIBLE && ev.actionMasked == android.view.MotionEvent.ACTION_DOWN &&
+                ev.y < bottom - tabBar.height - 8.dp) { ui.removeCallbacks(rehideTabs); ui.postDelayed(rehideTabs, 1200) }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     private lateinit var miniA: Button
     private lateinit var miniB: Button
     private lateinit var miniLoop: IconKey
@@ -2043,20 +2102,25 @@ class MainActivity : ComponentActivity() {
         playerBox.visibility = if (c) View.GONE else View.VISIBLE
         titleRow.visibility = if (c) View.GONE else View.VISIBLE
         miniBar.visibility = if (c) View.VISIBLE else View.GONE
-        // slimmer seek bar while reading comments
-        (bar.layoutParams as? LinearLayout.LayoutParams)?.let { it.height = if (c) 32.dp else 56.dp; bar.layoutParams = it }
+        // bottom tabs slide away while reading comments (they peek back when your finger nears the bottom)
+        setTabsHidden(c)
         recentSection.visibility = if (c || recent.none { it.id != videoId }) View.GONE else View.VISIBLE
         loopStrip.visibility = if (c || !hasSong) View.GONE else View.VISIBLE
+        resizeCommentsCard()
+        if (c) scroll.smoothScrollTo(0, 0) else fitPortraitPlayer()
+    }
+
+    private fun resizeCommentsCard() {
+        val c = showingComments
         (flipCard.layoutParams as? LinearLayout.LayoutParams)?.let {
             it.height = if (c) {
                 // everything on screen except: seek bar + times, the hint under the card (bottom tabs are outside)
-                val used = col.paddingTop + 8.dp + 46.dp + 10.dp + 32.dp + 4.dp + times.height.coerceAtLeast(24.dp) +
+                val used = col.paddingTop + 8.dp + 46.dp + 10.dp + 56.dp + 4.dp + times.height.coerceAtLeast(24.dp) +
                     14.dp + 8.dp + 20.dp + col.paddingBottom
                 (scroll.height - used).coerceAtLeast(320.dp)
             } else (88 + 80 + 60 + 64 + 30).dp
             flipCard.layoutParams = it
         }
-        if (c) scroll.smoothScrollTo(0, 0) else fitPortraitPlayer()
     }
 
     private fun commentNote(text: String, retry: Boolean = false) {
