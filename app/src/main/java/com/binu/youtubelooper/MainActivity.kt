@@ -667,6 +667,7 @@ class MainActivity : ComponentActivity() {
         // big keys
         playBtn = iconKey(R.drawable.ic_play, iconDp = 48) { togglePlay() }
         loopBtn = iconKey(R.drawable.ic_loop_off, iconDp = 44) {
+            if (songLoop) { setSongLoop(false); return@iconKey }   // tap turns whole-song loop off
             toggleLoop()
             // firm "click" when the loop turns on, a light tap when it turns off
             loopBtn.performHapticFeedback(
@@ -674,6 +675,13 @@ class MainActivity : ComponentActivity() {
                 else if (loopOn) android.view.HapticFeedbackConstants.LONG_PRESS
                 else android.view.HapticFeedbackConstants.VIRTUAL_KEY
             )
+        }
+        // hold Loop: repeat the whole song instead of A to B
+        loopBtn.setOnLongClickListener {
+            if (!ready()) return@setOnLongClickListener true
+            loopBtn.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            setSongLoop(!songLoop)
+            true
         }
         toABig = iconKey(R.drawable.ic_to_a, iconDp = 40, text = "A") { backToA() }.apply {
             txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
@@ -1139,7 +1147,9 @@ class MainActivity : ComponentActivity() {
                 if (state == Player.STATE_READY) fixStart()
                 if (state == Player.STATE_ENDED) {
                     val aa = a
-                    if (loopOn && aa != null) { seek(aa); exo.play() } else { playing = false; updateService() }
+                    if (loopOn && aa != null) { seek(aa); exo.play() }
+                    else if (songLoop) { seek(0f); exo.play() }
+                    else { playing = false; updateService() }
                 }
                 refresh()
             }
@@ -1170,6 +1180,8 @@ class MainActivity : ComponentActivity() {
                 if (playing) curAt = SystemClock.elapsedRealtime()
                 if (state == PlayerConstants.PlayerState.ENDED && loopOn && a != null) {
                     youTubePlayer.seekTo(a!!); youTubePlayer.play()
+                } else if (state == PlayerConstants.PlayerState.ENDED && songLoop) {
+                    youTubePlayer.seekTo(0f); youTubePlayer.play()
                 }
                 updateService()
                 refresh()
@@ -1738,7 +1750,19 @@ class MainActivity : ComponentActivity() {
         } else if (playing) player?.pause() else player?.play()
     }
 
+    /** Whole-song repeat (hold the Loop button). It replaces A-to-B looping while it's on. */
+    private var songLoop = false
+
+    private fun setSongLoop(on: Boolean) {
+        songLoop = on
+        if (on) loopOn = false   // A and B stay marked, they just aren't looping
+        if (on && !playing) togglePlay()
+        toast(if (on) "Looping the whole song" else "Song loop off")
+        refresh()
+    }
+
     private fun toggleLoop() {
+        if (songLoop) songLoop = false   // switching to A-to-B looping
         val aa = a
         val bb = b
         if (aa == null || bb == null) { toast("Set A and B first"); return }
@@ -1946,10 +1970,14 @@ class MainActivity : ComponentActivity() {
         // paused: keep the cover icons showing; playing: let them fade after a moment
         if (!playing && !coverIconsShown) showCoverIcons()
         else if (playing && coverIconsShown) scheduleHideCoverIcons()
-        loopBtn.icon(if (loopOn) R.drawable.ic_loop_on else R.drawable.ic_loop_off)
+        loopBtn.icon(when {
+            songLoop -> R.drawable.ic_repeat_one     // loop arrows with a "1": the whole song
+            loopOn -> R.drawable.ic_loop_on
+            else -> R.drawable.ic_loop_off
+        })
         // Loop on = gold
-        loopBtn.bg(if (loopOn) Colors.MARK else Colors.KEY)
-        loopBtn.tint(if (loopOn) Colors.MARK_INK else Colors.INK)
+        loopBtn.bg(if (loopOn || songLoop) Colors.MARK else Colors.KEY)
+        loopBtn.tint(if (loopOn || songLoop) Colors.MARK_INK else Colors.INK)
         setABtn.text = abLabel("A", a)
         setBBtn.text = abLabel("B", b)
         // A/B: grey until set, white once set, gold while the loop is on
