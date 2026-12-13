@@ -194,6 +194,8 @@ class MainActivity : ComponentActivity() {
                     searchOverlay.visibility == View.VISIBLE -> closeSearch()
                     songsScroll.visibility == View.VISIBLE -> showTab(0)
                     chaptersOverlay.visibility == View.VISIBLE -> chaptersOverlay.visibility = View.GONE
+                    // comment view: back flips the card to the control view
+                    showingComments && !landscape -> flipPanel(true)
                     // picked a song from search and it wasn't the one: back to those results
                     cameFromSearch && results.childCount > 0 -> reopenResults()
                     else -> moveTaskToBack(true) // keep the music going
@@ -2060,7 +2062,7 @@ class MainActivity : ComponentActivity() {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (on) Colors.INK else 0x55FFFFFF) }
             }, LinearLayout.LayoutParams(7.dp, 7.dp).apply { if (i > 0) marginStart = 6.dp })
         }
-        flipHint.addView(label(if (showingComments) "Swipe for controls" else "Swipe for comments", 12f, Colors.DIM),
+        flipHint.addView(label(if (showingComments) "Swipe for control view" else "Swipe for comment view", 12f, Colors.DIM),
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = 10.dp })
     }
 
