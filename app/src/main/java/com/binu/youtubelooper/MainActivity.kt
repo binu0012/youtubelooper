@@ -968,7 +968,7 @@ class MainActivity : ComponentActivity() {
      * all fit on screen without scrolling.
      */
     private fun fitPortraitPlayer() {
-        if (!arrangedPlayer || searchOverlay.visibility == View.VISIBLE || scroll.height == 0) return
+        if (!arrangedPlayer || searchOverlay.visibility == View.VISIBLE || scroll.height == 0 || showingComments) return
         val lp = playerBox.layoutParams as? LinearLayout.LayoutParams ?: return
         val w = resources.displayMetrics.widthPixels - 24.dp
         // count the loop row even while comments hide it, so the cover doesn't jump in size
@@ -992,6 +992,8 @@ class MainActivity : ComponentActivity() {
         if (land && showingComments) {
             showingComments = false
             loopStrip.visibility = if (videoId != null) View.VISIBLE else View.GONE
+            playerBox.visibility = View.VISIBLE
+            titleRow.visibility = View.VISIBLE
             cardFront.visibility = View.VISIBLE; cardBack.visibility = View.GONE
             cardFront.rotationY = 0f; cardBack.rotationY = 0f
             updateFlipHint()
@@ -1039,8 +1041,9 @@ class MainActivity : ComponentActivity() {
                     sizeRow(r, h)
                     cardFront.addView(r, LinearLayout.LayoutParams(-1, h.dp).apply { if (i > 0) topMargin = 10.dp })
                 }
-                col.add(flipCard, top = 14, height = (88 + 80 + 60 + 64 + 30).dp + (if (showingComments) 62.dp else 0))
+                col.add(flipCard, top = 14, height = (88 + 80 + 60 + 64 + 30).dp)
                 col.add(flipHint, top = 8)
+                if (showingComments) root.post { applyCommentsLayout(animate = false) }
             }
             addLibrary()
         } else {
@@ -1941,16 +1944,36 @@ class MainActivity : ComponentActivity() {
             }.start()
         showingComments = !showingComments
         updateFlipHint()
-        // comments side: the saved-loops row steps aside and the card grows up into its space
-        android.transition.TransitionManager.beginDelayedTransition(col,
-            android.transition.ChangeBounds().setDuration(320).setInterpolator(android.view.animation.DecelerateInterpolator()))
+        applyCommentsLayout(animate = true)
+        if (showingComments && commentsFor != videoId) loadComments(true)
+    }
+
+    /**
+     * Comments side: the cover/video, song row and saved-loops row step away, leaving the seek bar
+     * and times on top, and the comments card fills the rest of the screen. Controls side: all back.
+     */
+    private fun applyCommentsLayout(animate: Boolean) {
+        if (landscape) return
+        if (animate) android.transition.TransitionManager.beginDelayedTransition(col,
+            android.transition.TransitionSet()
+                .addTransition(android.transition.ChangeBounds())
+                .addTransition(android.transition.Fade())
+                .setDuration(320).setInterpolator(android.view.animation.DecelerateInterpolator()))
+        val c = showingComments
         val hasSong = videoId != null
-        loopStrip.visibility = if (showingComments || !hasSong) View.GONE else View.VISIBLE
+        playerBox.visibility = if (c) View.GONE else View.VISIBLE
+        titleRow.visibility = if (c) View.GONE else View.VISIBLE
+        loopStrip.visibility = if (c || !hasSong) View.GONE else View.VISIBLE
         (flipCard.layoutParams as? LinearLayout.LayoutParams)?.let {
-            it.height = (88 + 80 + 60 + 64 + 30).dp + (if (showingComments) 62.dp else 0)
+            it.height = if (c) {
+                // everything on screen except: search bar, seek bar + times, the hint under the card
+                val used = col.paddingTop + 64.dp + 10.dp + 56.dp + 4.dp + times.height.coerceAtLeast(24.dp) +
+                    14.dp + 8.dp + 20.dp + col.paddingBottom
+                (scroll.height - used).coerceAtLeast(320.dp)
+            } else (88 + 80 + 60 + 64 + 30).dp
             flipCard.layoutParams = it
         }
-        if (showingComments && commentsFor != videoId) loadComments(true)
+        if (c) scroll.smoothScrollTo(0, 0) else fitPortraitPlayer()
     }
 
     private fun commentNote(text: String, retry: Boolean = false) {
