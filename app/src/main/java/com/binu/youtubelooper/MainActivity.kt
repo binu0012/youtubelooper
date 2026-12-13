@@ -994,6 +994,7 @@ class MainActivity : ComponentActivity() {
             loopStrip.visibility = if (videoId != null) View.VISIBLE else View.GONE
             playerBox.visibility = View.VISIBLE
             titleRow.visibility = View.VISIBLE
+            searchBar.visibility = View.VISIBLE
             cardFront.visibility = View.VISIBLE; cardBack.visibility = View.GONE
             cardFront.rotationY = 0f; cardBack.rotationY = 0f
             updateFlipHint()
@@ -1961,13 +1962,15 @@ class MainActivity : ComponentActivity() {
                 .setDuration(320).setInterpolator(android.view.animation.DecelerateInterpolator()))
         val c = showingComments
         val hasSong = videoId != null
+        searchBar.visibility = if (c) View.GONE else View.VISIBLE
+        if (c) updateBtn.visibility = View.GONE
         playerBox.visibility = if (c) View.GONE else View.VISIBLE
         titleRow.visibility = if (c) View.GONE else View.VISIBLE
         loopStrip.visibility = if (c || !hasSong) View.GONE else View.VISIBLE
         (flipCard.layoutParams as? LinearLayout.LayoutParams)?.let {
             it.height = if (c) {
-                // everything on screen except: search bar, seek bar + times, the hint under the card
-                val used = col.paddingTop + 64.dp + 10.dp + 56.dp + 4.dp + times.height.coerceAtLeast(24.dp) +
+                // everything on screen except: seek bar + times, the hint under the card (bottom tabs are outside)
+                val used = col.paddingTop + 10.dp + 56.dp + 4.dp + times.height.coerceAtLeast(24.dp) +
                     14.dp + 8.dp + 20.dp + col.paddingBottom
                 (scroll.height - used).coerceAtLeast(320.dp)
             } else (88 + 80 + 60 + 64 + 30).dp
