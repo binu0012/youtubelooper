@@ -880,6 +880,7 @@ object Colors {
     const val DIM = 0xFF9A9A9A.toInt()
     const val ACC = 0xFFECECEC.toInt()       // "on" state: soft white (loop on, selected chip)
     const val ACC_INK = 0xFF161616.toInt()   // text/icons on the soft white
+    const val SET = 0xFFB4B4B4.toInt()       // A/B marked but not looping: a softer, dimmer white
     const val MARK = 0xFFD9BC6A.toInt()      // light gold: A/B once set, active loop, A/B on the bar, saved loop
     const val MARK_DARK = 0xFF3B3322.toInt() // dark gold: A/B not set yet, loop chips and rows
     const val MARK_INK = 0xFF231A05.toInt()  // text/icons on light gold

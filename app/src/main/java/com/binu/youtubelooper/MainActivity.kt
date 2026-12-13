@@ -1995,7 +1995,7 @@ class MainActivity : ComponentActivity() {
             val (bg, ink) = when {
                 !set -> Colors.PANEL to Colors.DIM
                 loopOn -> Colors.MARK to Colors.MARK_INK
-                else -> Colors.ACC to Colors.ACC_INK
+                else -> Colors.SET to Colors.ACC_INK
             }
             btn.background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), android.graphics.drawable.ColorDrawable(bg), null)
             btn.setTextColor(ink)
@@ -2465,7 +2465,7 @@ class MainActivity : ComponentActivity() {
         fun abColor(set: Boolean) = when {
             !set -> Colors.KEY to Colors.INK
             loopOn -> Colors.MARK to Colors.MARK_INK
-            else -> Colors.ACC to Colors.ACC_INK
+            else -> Colors.SET to Colors.ACC_INK
         }
         abColor(a != null).let { (bg, ink) -> setABtn.recolor(bg, ink) }
         abColor(b != null).let { (bg, ink) -> setBBtn.recolor(bg, ink) }
