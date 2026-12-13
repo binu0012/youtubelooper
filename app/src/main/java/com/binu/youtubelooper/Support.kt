@@ -284,8 +284,14 @@ class LoopBar(context: Context) : View(context) {
 class LoopGlowView(context: Context) : View(context) {
     /** Landscape turns the bird off: just the glowing border. */
     var birdEnabled = true
+    private var offAt = 0L
     var active = false
         set(v) {
+            if (!v && field) offAt = android.os.SystemClock.uptimeMillis()
+            if (v && !field && android.os.SystemClock.uptimeMillis() - offAt < 1500) {
+                // only a blip (e.g. YouTube's player buffering after the jump back to A): keep going, no new bird
+                field = v; invalidate(); return
+            }
             if (v && !field) {
                 val now = android.os.SystemClock.uptimeMillis()
                 introStart = now

@@ -629,6 +629,7 @@ class MainActivity : ComponentActivity() {
             isHorizontalFadingEdgeEnabled = true
             setFadingEdgeLength(16.dp)
             isSelected = true   // marquee only runs on a selected view
+            setOnClickListener { toggleTitle() }
         }
         heartBtn = iconKey(R.drawable.ic_heart_border, Colors.PANEL, 28) { toggleFav() }
         dlBtn = iconKey(R.drawable.ic_download, Colors.PANEL, 28) { toggleDownload() }
@@ -994,7 +995,8 @@ class MainActivity : ComponentActivity() {
             col.add(searchBar, top = if (updateBtn.visibility == View.VISIBLE) 10 else 0, height = 64.dp)
             if (arrangedPlayer) {
                 col.add(playerBox, top = 12, height = (w * 9 / 16).coerceAtMost(420.dp))
-                col.add(titleRow, top = 8, height = 56.dp)
+                col.add(titleRow, top = 8)
+                titleRow.minimumHeight = 56.dp
                 col.add(bar, top = 10, height = 56.dp)
                 col.add(times, top = 4)
                 col.add(loopStrip, top = 10, height = 52.dp)
@@ -1150,7 +1152,8 @@ class MainActivity : ComponentActivity() {
 
             override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
                 if (direct) return
-                playing = state == PlayerConstants.PlayerState.PLAYING
+                // buffering (e.g. right after looping back to A) keeps whatever state we were in
+                if (state != PlayerConstants.PlayerState.BUFFERING) playing = state == PlayerConstants.PlayerState.PLAYING
                 if (playing) curAt = SystemClock.elapsedRealtime()
                 if (state == PlayerConstants.PlayerState.ENDED && loopOn && a != null) {
                     youTubePlayer.seekTo(a!!); youTubePlayer.play()
@@ -1754,6 +1757,31 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Big bold letter, with the time (or "tap to set") small underneath. */
+    private var titleOpen = false
+    private val closeTitle = Runnable { if (titleOpen) toggleTitle() }
+
+    /** Tap the song name: show it in full (the buttons beside it step aside), tap again or wait to go back. */
+    private fun toggleTitle() {
+        titleOpen = !titleOpen
+        val side = if (titleOpen) View.GONE else View.VISIBLE
+        plBtn.visibility = side; dlBtn.visibility = side; heartBtn.visibility = side
+        nowText.apply {
+            if (titleOpen) {
+                isSingleLine = false
+                maxLines = if (landscape) 2 else 6
+                ellipsize = TextUtils.TruncateAt.END
+                isHorizontalFadingEdgeEnabled = false
+            } else {
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.MARQUEE
+                isHorizontalFadingEdgeEnabled = true
+                isSelected = true
+            }
+        }
+        ui.removeCallbacks(closeTitle)
+        if (titleOpen) ui.postDelayed(closeTitle, 6000)
+    }
+
     private fun abLabel(letter: String, t: Float?): CharSequence {
         val sub = t?.let { fmt(it, true) } ?: "tap to set"
         val sp = android.text.SpannableString(if (landscape) "$letter  $sub" else "$letter\n$sub")
