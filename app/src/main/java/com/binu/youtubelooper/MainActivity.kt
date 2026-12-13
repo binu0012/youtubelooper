@@ -742,6 +742,8 @@ class MainActivity : ComponentActivity() {
             visibility = View.GONE
         }
 
+        buildFlipCard()
+
         favList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         favSection = buildFavSection()
         songsCol.addView(favSection, LinearLayout.LayoutParams(-1, -2))
@@ -984,7 +986,14 @@ class MainActivity : ComponentActivity() {
 
     private fun arrange(land: Boolean) {
         landscape = land
-        detach(searchBar, playerBox, titleRow, bar, times, loopStrip, r1, r2, r3, r4, r5, recentSection, homeHint, updateBtn)
+        detach(searchBar, playerBox, titleRow, bar, times, loopStrip, r1, r2, r3, r4, r5, recentSection, homeHint, updateBtn, flipCard, flipHint)
+        // landscape has no comments: always come back to the controls side
+        if (land && showingComments) {
+            showingComments = false
+            cardFront.visibility = View.VISIBLE; cardBack.visibility = View.GONE
+            cardFront.rotationY = 0f; cardBack.rotationY = 0f
+            updateFlipHint()
+        }
         tabBar.layoutParams = (tabBar.layoutParams as LinearLayout.LayoutParams).apply { height = if (land) 56.dp else 64.dp }
         arrangedPlayer = videoId != null
         col.removeAllViews()
@@ -1022,10 +1031,14 @@ class MainActivity : ComponentActivity() {
                 col.add(times, top = 4)
                 col.add(loopStrip, top = 10, height = 52.dp)
                 // main keys first (Play/Loop, then A/B), extras below
+                // controls live on the front of a card; swipe it sideways to flip to comments
+                cardFront.removeAllViews()
                 listOf(r1 to 88, r2 to 80, r3 to 60, r4 to 64).forEachIndexed { i, (r, h) ->
                     sizeRow(r, h)
-                    col.add(r, top = if (i == 0) 14 else 10, height = h.dp)
+                    cardFront.addView(r, LinearLayout.LayoutParams(-1, h.dp).apply { if (i > 0) topMargin = 10.dp })
                 }
+                col.add(flipCard, top = 14, height = (88 + 80 + 60 + 64 + 30).dp)
+                col.add(flipHint, top = 8)
             }
             addLibrary()
         } else {
@@ -1796,6 +1809,276 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Big bold letter, with the time (or "tap to set") small underneath. */
+    // ---------- swipe to flip: controls <-> comments (portrait) ----------
+
+    private lateinit var flipCard: FrameLayout
+    private lateinit var cardFront: LinearLayout
+    private lateinit var cardBack: LinearLayout
+    private lateinit var commentList: LinearLayout
+    private lateinit var commentScroll: ScrollView
+    private lateinit var commentCount: TextView
+    private lateinit var flipHint: LinearLayout
+    private var showingComments = false
+    private var flipping = false
+    private var commentsFor: String? = null
+    private var commentsNext: org.schabi.newpipe.extractor.Page? = null
+    private var commentsLoading = false
+    private val TIME_RE = Regex("""(?<![\d:])(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?![\d:])""")
+
+    /** A card that turns over when you swipe it sideways; taps still reach the buttons on it. */
+    inner class FlipFrame : FrameLayout(this@MainActivity) {
+        private var x0 = 0f
+        private var y0 = 0f
+        private var swiping = false
+        private val slop = android.view.ViewConfiguration.get(this@MainActivity).scaledTouchSlop
+        private fun sideways(e: android.view.MotionEvent): Boolean {
+            val dx = e.x - x0; val dy = e.y - y0
+            return abs(dx) > slop * 2 && abs(dx) > abs(dy) * 1.6f
+        }
+        override fun onInterceptTouchEvent(e: android.view.MotionEvent): Boolean {
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { x0 = e.x; y0 = e.y; swiping = false }
+                android.view.MotionEvent.ACTION_MOVE -> if (sideways(e)) {
+                    swiping = true; parent?.requestDisallowInterceptTouchEvent(true); return true
+                }
+            }
+            return false
+        }
+        override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { x0 = e.x; y0 = e.y; swiping = false }
+                android.view.MotionEvent.ACTION_MOVE -> if (!swiping && sideways(e)) {
+                    swiping = true; parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    val dx = e.x - x0
+                    if (swiping && abs(dx) > 50.dp) flipPanel(dx < 0)
+                    swiping = false
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> swiping = false
+            }
+            return true
+        }
+    }
+
+    private fun buildFlipCard() {
+        cardFront = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        commentCount = label("", 14f, Colors.DIM)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(16.dp, 12.dp, 16.dp, 6.dp)
+            addView(label("Comments", 19f, bold = true).apply { typeface = Fonts.serifBold })
+            addView(commentCount, LinearLayout.LayoutParams(-2, -2).apply { marginStart = 10.dp })
+        }
+        commentList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(14.dp, 4.dp, 14.dp, 14.dp)
+        }
+        commentScroll = ScrollView(this).apply {
+            addView(commentList)
+            isVerticalScrollBarEnabled = true
+            setOnScrollChangeListener { v, _, y, _, _ ->
+                val child = (v as ScrollView).getChildAt(0) ?: return@setOnScrollChangeListener
+                if (y + v.height > child.height - 400.dp && !commentsLoading && commentsNext != null) loadComments(false)
+            }
+        }
+        cardBack = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = bgShape(Colors.PANEL, 20)
+            visibility = View.GONE
+            addView(header)
+            addView(commentScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        flipCard = FlipFrame().apply {
+            addView(cardFront, FrameLayout.LayoutParams(-1, -1))
+            addView(cardBack, FrameLayout.LayoutParams(-1, -1))
+        }
+        val cam = 9000 * resources.displayMetrics.density
+        cardFront.cameraDistance = cam
+        cardBack.cameraDistance = cam
+        flipHint = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        updateFlipHint()
+    }
+
+    /** Two little dots and a hint under the card. */
+    private fun updateFlipHint() {
+        flipHint.removeAllViews()
+        for (i in 0..1) {
+            val on = (i == 1) == showingComments
+            flipHint.addView(View(this).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (on) Colors.INK else 0x55FFFFFF) }
+            }, LinearLayout.LayoutParams(7.dp, 7.dp).apply { if (i > 0) marginStart = 6.dp })
+        }
+        flipHint.addView(label(if (showingComments) "Swipe for controls" else "Swipe for comments", 12f, Colors.DIM),
+            LinearLayout.LayoutParams(-2, -2).apply { marginStart = 10.dp })
+    }
+
+    /** Turn the card over (3D flip) between the controls and the comments. */
+    private fun flipPanel(toLeft: Boolean) {
+        if (flipping || landscape || videoId == null) return
+        flipping = true
+        val from = if (showingComments) cardBack else cardFront
+        val to = if (showingComments) cardFront else cardBack
+        val dir = if (toLeft) -1f else 1f
+        flipCard.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+        from.animate().rotationY(90f * dir).setDuration(150)
+            .setInterpolator(android.view.animation.AccelerateInterpolator())
+            .withEndAction {
+                from.visibility = View.GONE
+                from.rotationY = 0f
+                to.rotationY = -90f * dir
+                to.visibility = View.VISIBLE
+                to.animate().rotationY(0f).setDuration(170)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .withEndAction { flipping = false }.start()
+            }.start()
+        showingComments = !showingComments
+        updateFlipHint()
+        if (showingComments && commentsFor != videoId) loadComments(true)
+    }
+
+    private fun commentNote(text: String, retry: Boolean = false) {
+        commentList.addView(label(text, 15f, Colors.DIM).apply {
+            gravity = Gravity.CENTER
+            setPadding(8.dp, 24.dp, 8.dp, 24.dp)
+            tag = "note"
+            if (retry) setOnClickListener { loadComments(commentsNext == null && commentList.childCount <= 1) }
+        }, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun clearNotes() {
+        for (i in commentList.childCount - 1 downTo 0) if (commentList.getChildAt(i).tag == "note") commentList.removeViewAt(i)
+    }
+
+    private fun loadComments(reset: Boolean) {
+        val id = videoId ?: return
+        if (commentsLoading && !reset) return
+        if (reset) {
+            commentsFor = id
+            commentsNext = null
+            commentList.removeAllViews()
+            commentCount.text = ""
+            commentScroll.scrollTo(0, 0)
+        }
+        val page = commentsNext
+        if (!reset && page == null) return
+        commentsLoading = true
+        clearNotes()
+        commentNote("Loading comments…")
+        io.execute {
+            try {
+                val p = if (reset || page == null) Comments.first(id) else Comments.more(id, page)
+                ui.post {
+                    if (commentsFor != id) return@post
+                    commentsLoading = false
+                    clearNotes()
+                    if (reset) {
+                        commentCount.text = if (p.total > 0) "%,d".format(p.total) else ""
+                        if (p.disabled) { commentNote("Comments are turned off for this video."); return@post }
+                        if (p.items.isEmpty()) { commentNote("No comments yet."); return@post }
+                    }
+                    p.items.forEach { commentList.addView(commentRow(it, id, false)) }
+                    commentsNext = p.next
+                }
+            } catch (e: Throwable) {
+                ui.post {
+                    if (commentsFor != id) return@post
+                    commentsLoading = false
+                    clearNotes()
+                    commentNote("Couldn't load comments. Tap to try again.", retry = true)
+                }
+            }
+        }
+    }
+
+    /** Comment text with its timestamps turned into gold links that jump the player there. */
+    private fun commentText(html: String): CharSequence {
+        val sb = android.text.SpannableStringBuilder(
+            android.text.Html.fromHtml(html.replace("\n", "<br>"), android.text.Html.FROM_HTML_MODE_LEGACY)
+        )
+        // YouTube's own links: keep timestamp ones (as our jump links), drop the rest
+        sb.getSpans(0, sb.length, android.text.style.URLSpan::class.java).forEach { sb.removeSpan(it) }
+        TIME_RE.findAll(sb).forEach { m ->
+            val h = m.groupValues[1].toIntOrNull() ?: 0
+            val secs = h * 3600 + m.groupValues[2].toInt() * 60 + m.groupValues[3].toInt()
+            val t = secs.toFloat()
+            sb.setSpan(object : android.text.style.ClickableSpan() {
+                override fun onClick(w: View) {
+                    if (dur > 0f && t > dur) { toast("That time is past the end of the song"); return }
+                    w.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                    userSeek(t)
+                    if (!playing) togglePlay()
+                    toast("Jumped to ${fmt(t, false)}")
+                }
+                override fun updateDrawState(ds: android.text.TextPaint) {
+                    ds.color = Colors.MARK
+                    ds.isFakeBoldText = true
+                    ds.isUnderlineText = false
+                }
+            }, m.range.first, m.range.last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        sb.setSpan(KeepFontSpan(), 0, sb.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        return sb
+    }
+
+    private fun commentRow(c: Comment, id: String, isReply: Boolean): View {
+        val avatar = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Colors.KEY) }
+            clipToOutline = true
+        }
+        c.avatar?.let { loadThumb(it, avatar) }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (c.pinned) body.addView(label("Pinned", 12f, Colors.DIM))
+        body.addView(label(keepFont(listOf(c.author, c.ago).filter { it.isNotBlank() }.joinToString("  ·  ")), 13f, Colors.DIM).apply {
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        })
+        body.addView(label("", 15f).apply {
+            text = commentText(c.html)
+            movementMethod = android.text.method.LinkMovementMethod.getInstance()
+            highlightColor = 0x33D9BC6A
+            setLineSpacing(0f, 1.1f)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 3.dp })
+        val foot = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        if (c.likes.isNotBlank()) foot.addView(label("\u25B2 ${c.likes}", 13f, Colors.DIM))
+        if (c.hearted) foot.addView(label("\u2665 by creator", 13f, Colors.RED), LinearLayout.LayoutParams(-2, -2).apply { marginStart = 12.dp })
+        val repliesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (!isReply && c.replyCount > 0 && c.replies != null) {
+            val more = label("${c.replyCount} ${if (c.replyCount == 1) "reply" else "replies"}", 13f, Colors.MARK, bold = true)
+            more.setPadding(0, 6.dp, 12.dp, 6.dp)
+            more.setOnClickListener {
+                if (repliesBox.childCount > 0) { repliesBox.removeAllViews(); return@setOnClickListener }
+                repliesBox.addView(label("Loading replies…", 13f, Colors.DIM))
+                val pg = c.replies
+                io.execute {
+                    try {
+                        val p = Comments.more(id, pg)
+                        ui.post {
+                            repliesBox.removeAllViews()
+                            p.items.forEach { repliesBox.addView(commentRow(it, id, true)) }
+                        }
+                    } catch (e: Throwable) {
+                        ui.post { repliesBox.removeAllViews(); repliesBox.addView(label("Couldn't load replies", 13f, Colors.DIM)) }
+                    }
+                }
+            }
+            foot.addView(more, LinearLayout.LayoutParams(-2, -2).apply { marginStart = 16.dp })
+        }
+        body.addView(foot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 4.dp })
+        body.addView(repliesBox)
+        val size = if (isReply) 26 else 34
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(if (isReply) 4.dp else 0, 12.dp, 0, 0)
+            addView(avatar, LinearLayout.LayoutParams(size.dp, size.dp))
+            addView(body, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 10.dp })
+        }
+    }
+
     private var titleOpen = false
     private val closeTitle = Runnable { if (titleOpen) toggleTitle() }
 
@@ -1965,7 +2248,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refresh() {
-        if (loopOn && songLoop) songLoop = false   // starting an A-B loop (chip, chapter...) ends whole-song repeat
+        if (loopOn && songLoop) songLoop = false
+        if (::cardBack.isInitialized && showingComments && commentsFor != videoId) loadComments(true)   // starting an A-B loop (chip, chapter...) ends whole-song repeat
         playBtn.icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         coverPlayIcon.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         loopGlow.active = loopOn && playing
