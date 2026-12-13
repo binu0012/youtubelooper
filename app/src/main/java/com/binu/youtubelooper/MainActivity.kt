@@ -2109,6 +2109,8 @@ class MainActivity : ComponentActivity() {
         miniBar.visibility = if (c) View.VISIBLE else View.GONE
         // bottom tabs slide away while reading comments (they peek back when your finger nears the bottom)
         setTabsHidden(c)
+        // and the page's bottom padding tightens so the comments run nearly to the edge
+        col.setPadding(col.paddingLeft, col.paddingTop, col.paddingRight, if (c) 6.dp else 32.dp)
         recentSection.visibility = if (c || recent.none { it.id != videoId }) View.GONE else View.VISIBLE
         loopStrip.visibility = if (c || !hasSong) View.GONE else View.VISIBLE
         resizeCommentsCard()
