@@ -1964,6 +1964,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refresh() {
+        if (loopOn && songLoop) songLoop = false   // starting an A-B loop (chip, chapter...) ends whole-song repeat
         playBtn.icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         coverPlayIcon.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         loopGlow.active = loopOn && playing
