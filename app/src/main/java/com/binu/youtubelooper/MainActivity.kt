@@ -1039,7 +1039,7 @@ class MainActivity : ComponentActivity() {
                     sizeRow(r, h)
                     cardFront.addView(r, LinearLayout.LayoutParams(-1, h.dp).apply { if (i > 0) topMargin = 10.dp })
                 }
-                col.add(flipCard, top = 14, height = (88 + 80 + 60 + 64 + 30).dp)
+                col.add(flipCard, top = 14, height = (88 + 80 + 60 + 64 + 30).dp + (if (showingComments) 62.dp else 0))
                 col.add(flipHint, top = 8)
             }
             addLibrary()
