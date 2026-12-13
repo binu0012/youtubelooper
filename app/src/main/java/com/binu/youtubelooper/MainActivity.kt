@@ -194,6 +194,8 @@ class MainActivity : ComponentActivity() {
                     searchOverlay.visibility == View.VISIBLE -> closeSearch()
                     songsScroll.visibility == View.VISIBLE -> showTab(0)
                     chaptersOverlay.visibility == View.VISIBLE -> chaptersOverlay.visibility = View.GONE
+                    // picked a song from search and it wasn't the one: back to those results
+                    cameFromSearch && results.childCount > 0 -> reopenResults()
                     else -> moveTaskToBack(true) // keep the music going
                 }
             }
@@ -913,6 +915,17 @@ class MainActivity : ComponentActivity() {
         currentView?.let { v -> chapterScroll.post { chapterScroll.scrollTo(0, (v.top - 80.dp).coerceAtLeast(0)) } }
     }
 
+    private var cameFromSearch = false
+
+    /** Back from a song you picked in search: the same results again (no keyboard popping up). */
+    private fun reopenResults() {
+        cameFromSearch = false
+        searchOverlay.visibility = View.VISIBLE
+        suggest.visibility = View.GONE
+        results.visibility = View.VISIBLE
+        hideKeyboard()
+    }
+
     private fun openSearch() {
         searchOverlay.visibility = View.VISIBLE
         query.requestFocus()
@@ -1585,6 +1598,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         val token = ++loadToken
+        cameFromSearch = false
         showTab(0)
         seekTarget = null
         if (preRollMuted) { player?.unMute(); preRollMuted = false }
@@ -2828,7 +2842,7 @@ class MainActivity : ComponentActivity() {
                 setPadding(8.dp, 8.dp, 12.dp, 8.dp)
                 minimumHeight = 84.dp
                 isClickable = true
-                setOnClickListener { load(r.id, r.title) }
+                setOnClickListener { load(r.id, r.title); cameFromSearch = true }
                 // hold a result to show its full title (hold again to shrink it back)
                 setOnLongClickListener { v ->
                     v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
