@@ -303,6 +303,9 @@ class LoopGlowView(context: Context) : View(context) {
             if (!v && field) stopBuzz()
             if (field != v) { field = v; invalidate() }
         }
+    /** A new song is loading: its loop starting must count as a real start (bird plays), not a blip. */
+    fun newSong() { offAt = 0L }
+
     /** Play the bird again (e.g. when switching to another loop while one is already playing). */
     fun replay() {
         if (!active || !birdEnabled) return

@@ -1611,6 +1611,7 @@ class MainActivity : ComponentActivity() {
         }
         val token = ++loadToken
         cameFromSearch = false
+        loopGlow.newSong()
         showTab(0)
         seekTarget = null
         if (preRollMuted) { player?.unMute(); preRollMuted = false }
