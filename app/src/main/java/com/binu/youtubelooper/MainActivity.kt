@@ -1875,26 +1875,70 @@ class MainActivity : ComponentActivity() {
     private lateinit var miniBar: LinearLayout
     private lateinit var miniPlay: IconKey
 
-    /** Slim "−10s | play/pause | +10s" strip that sits above the seek bar while comments are open. */
+    private lateinit var miniA: Button
+    private lateinit var miniB: Button
+    private lateinit var miniLoop: IconKey
+
+    /** Slim "A | −10 | play/pause | +10 | B | Loop" strip above the seek bar while comments are open. */
     private fun buildMiniBar() {
         fun divider() = View(this).apply { setBackgroundColor(0x33FFFFFF) }
+        fun abKey(letter: String, set: () -> Unit, type: () -> Unit) = key(letter, Colors.PANEL, 46, 19f) { set() }.apply {
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, 0)
+            setOnLongClickListener { type(); true }   // hold: type an exact time, like the big A/B buttons
+        }
+        miniA = abKey("A", { setA() }, { typeTime(true) })
+        miniB = abKey("B", { setB() }, { typeTime(false) })
         miniPlay = iconKey(R.drawable.ic_play, Colors.PANEL, 28) { togglePlay() }
+        miniLoop = iconKey(R.drawable.ic_loop_off, Colors.PANEL, 24) {
+            if (songLoop) setSongLoop(false) else toggleLoop()
+            miniLoop.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+        }.apply {
+            setOnLongClickListener {
+                if (ready()) { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); setSongLoop(!songLoop) }
+                true
+            }
+        }
+        val parts = listOf<View>(
+            miniA,
+            iconKey(R.drawable.ic_rew10, Colors.PANEL, 26) { skip(-10f) },
+            miniPlay,
+            iconKey(R.drawable.ic_ff10, Colors.PANEL, 26) { skip(10f) },
+            miniB,
+            miniLoop,
+        )
         miniBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = bgShape(Colors.PANEL, 16)
             clipToOutline = true
             visibility = View.GONE
-            addView(iconKey(R.drawable.ic_replay, Colors.PANEL, 24, "10s") { skip(-10f) }.apply {
-                txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            }, LinearLayout.LayoutParams(0, -1, 1f))
-            addView(divider(), LinearLayout.LayoutParams(1.dp, 22.dp))
-            addView(miniPlay, LinearLayout.LayoutParams(0, -1, 1f))
-            addView(divider(), LinearLayout.LayoutParams(1.dp, 22.dp))
-            addView(iconKey(R.drawable.ic_forward, Colors.PANEL, 24, "10s", labelFirst = true) { skip(10f) }.apply {
-                txt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            }, LinearLayout.LayoutParams(0, -1, 1f))
+            parts.forEachIndexed { i, v ->
+                if (i > 0) addView(divider(), LinearLayout.LayoutParams(1.dp, 22.dp))
+                addView(v, LinearLayout.LayoutParams(0, -1, 1f))
+            }
         }
+    }
+
+    /** Keep the strip's A, B, play and loop in step with the big controls. */
+    private fun refreshMiniBar() {
+        if (!::miniPlay.isInitialized) return
+        miniPlay.icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        fun ab(btn: Button, set: Boolean) {
+            val (bg, ink) = when {
+                !set -> Colors.PANEL to Colors.DIM
+                loopOn -> Colors.MARK to Colors.MARK_INK
+                else -> Colors.ACC to Colors.ACC_INK
+            }
+            btn.background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), android.graphics.drawable.ColorDrawable(bg), null)
+            btn.setTextColor(ink)
+        }
+        ab(miniA, a != null)
+        ab(miniB, b != null)
+        val on = loopOn || songLoop
+        miniLoop.icon(when { songLoop -> R.drawable.ic_repeat_one; loopOn -> R.drawable.ic_loop_ab; else -> R.drawable.ic_loop_off })
+        miniLoop.background = RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), android.graphics.drawable.ColorDrawable(if (on) Colors.MARK else Colors.PANEL), null)
+        miniLoop.tint(if (on) Colors.MARK_INK else Colors.INK)
     }
 
     private fun buildFlipCard() {
@@ -2323,7 +2367,7 @@ class MainActivity : ComponentActivity() {
         if (::cardBack.isInitialized && showingComments && commentsFor != videoId) loadComments(true)   // starting an A-B loop (chip, chapter...) ends whole-song repeat
         playBtn.icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         coverPlayIcon.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
-        if (::miniPlay.isInitialized) miniPlay.icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        refreshMiniBar()
         loopGlow.active = loopOn && playing
         // paused: keep the cover icons showing; playing: let them fade after a moment
         if (!playing && !coverIconsShown) showCoverIcons()
