@@ -621,7 +621,15 @@ class MainActivity : ComponentActivity() {
         }
         playerBox.addView(coverZones, FrameLayout.LayoutParams(-1, -1))
 
-        nowText = label("", 17f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        // long song names scroll across like a news ticker, over and over
+        nowText = label("", 17f, bold = true).apply {
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.MARQUEE
+            marqueeRepeatLimit = -1
+            isHorizontalFadingEdgeEnabled = true
+            setFadingEdgeLength(16.dp)
+            isSelected = true   // marquee only runs on a selected view
+        }
         heartBtn = iconKey(R.drawable.ic_heart_border, Colors.PANEL, 28) { toggleFav() }
         dlBtn = iconKey(R.drawable.ic_download, Colors.PANEL, 28) { toggleDownload() }
         plBtn = iconKey(R.drawable.ic_playlist_add, Colors.PANEL, 28) { videoId?.let { pickPlaylists(it, title) } ?: toast("Pick a song first") }
@@ -1902,7 +1910,12 @@ class MainActivity : ComponentActivity() {
         abColor(b != null).let { (bg, ink) -> setBBtn.recolor(bg, ink) }
         abText.text = if (a == null && b == null) "" else "A ${a?.let { fmt(it, true) } ?: "–"}  B ${b?.let { fmt(it, true) } ?: "–"}"
         durText.text = if (dur > 0) fmt(dur, false) else ""
-        nowText.text = keepFont(title)
+        // only reset the text when it changes, so the ticker doesn't restart on every update
+        if (nowText.tag != title) {
+            nowText.tag = title
+            nowText.text = keepFont(title)
+            nowText.isSelected = true
+        }
         nowAnim?.let { if (playing) it.resume() else it.pause() }
         val aa0 = a
         val bb0 = b
@@ -2673,8 +2686,8 @@ class MainActivity : ComponentActivity() {
             }
             suggest.add(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(pick, LinearLayout.LayoutParams(0, 56.dp, 1f))
-                addView(del, LinearLayout.LayoutParams(56.dp, 56.dp))
+                addView(pick, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(del, LinearLayout.LayoutParams(56.dp, -1))
             })
         }
         fresh.forEach { s -> suggest.add(suggestRow(s) { pickSuggestion(s) }.apply { leadIcon(R.drawable.ic_search, Colors.DIM, 22) }) }
@@ -2693,8 +2706,8 @@ class MainActivity : ComponentActivity() {
             setTextColor(color)
             typeface = Fonts.regular
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            setPadding(12.dp, 0, 12.dp, 0)
-            maxLines = 1
+            setPadding(12.dp, 10.dp, 12.dp, 10.dp)
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
 
@@ -2763,7 +2776,7 @@ class MainActivity : ComponentActivity() {
             }
             val texts = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(label(keepFont(r.title), 17f, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+                addView(label(keepFont(r.title), 17f, bold = true).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END })
                 addView(label(r.sub, 14f, Colors.DIM).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
             }
             val item = LinearLayout(this).apply {
