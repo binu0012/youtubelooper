@@ -282,6 +282,16 @@ class LoopBar(context: Context) : View(context) {
  * Drawn as a few soft strokes (no blur needed), with a rotating gold sweep.
  */
 class LoopGlowView(context: Context) : View(context) {
+    /** Comment view: don't draw (the cover is tucked away). Fades back in when turned off. */
+    var paused = false
+        set(v) {
+            if (field == v) return
+            field = v
+            animate().cancel()
+            if (v) alpha = 0f else { alpha = 0f; animate().alpha(1f).setDuration(350).start() }
+            invalidate()
+        }
+
     /** Landscape turns the bird off: just the glowing border. */
     var birdEnabled = true
     private var offAt = 0L
@@ -681,7 +691,7 @@ class LoopGlowView(context: Context) : View(context) {
         if (level < 0.01f && sparkles.isEmpty()) { level = 0f; return }
 
         angle = (angle - 132f * dt) % 360f
-        if (!track()) { postInvalidateOnAnimation(); return }
+        if (paused || !track()) { postInvalidateOnAnimation(); return }
         m.setRotate(angle, ox + cw / 2f, oy + ch / 2f)
         shader?.setLocalMatrix(m)
         rect.set(ox, oy, ox + cw.toFloat(), oy + ch.toFloat())

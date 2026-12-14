@@ -234,6 +234,7 @@ class MainActivity : ComponentActivity() {
         MediaHub.holdWake(this, false)
         stopService(Intent(this, PlaybackService::class.java))
         exo.release()
+        try { playerView.release() } catch (e: Exception) { }
         io.shutdownNow()
         super.onDestroy()
     }
@@ -1000,6 +1001,8 @@ class MainActivity : ComponentActivity() {
             showingComments = false
             loopStrip.visibility = if (videoId != null) View.VISIBLE else View.GONE
             playerBox.visibility = View.VISIBLE
+            playerBox.alpha = 1f
+            loopGlow.paused = false
             titleRow.visibility = View.VISIBLE
             searchBar.visibility = View.VISIBLE
             miniBar.visibility = View.GONE
@@ -1196,7 +1199,8 @@ class MainActivity : ComponentActivity() {
             }
         })
 
-        lifecycle.addObserver(playerView)
+        // Not attaching the player to the screen's lifecycle on purpose: the library pauses YouTube's
+        // player whenever the app goes to the background. We release it ourselves in onDestroy.
         playerView.enableBackgroundPlayback(true)
         playerView.addYouTubePlayerListener(object : AbstractYouTubePlayerListener() {
             override fun onReady(youTubePlayer: YouTubePlayer) {
@@ -2106,7 +2110,16 @@ class MainActivity : ComponentActivity() {
         val hasSong = videoId != null
         searchBar.visibility = if (c) View.GONE else View.VISIBLE
         updateBtn.visibility = if (c || !updateReady) View.GONE else View.VISIBLE
-        playerBox.visibility = if (c) View.GONE else View.VISIBLE
+        // the cover shrinks to a 1-pixel, see-through sliver rather than vanishing, so YouTube's
+        // player (when it's the one playing) doesn't think it's been hidden and stop
+        playerBox.visibility = View.VISIBLE
+        playerBox.alpha = if (c) 0f else 1f
+        if (c) (playerBox.layoutParams as? LinearLayout.LayoutParams)?.let { it.height = 1; it.topMargin = 0; playerBox.layoutParams = it }
+        else (playerBox.layoutParams as? LinearLayout.LayoutParams)?.let { it.topMargin = 12.dp; playerBox.layoutParams = it }
+        // the golden border hides at once (it used to sweep over the comments mid-flip)
+        // and fades back in after the cover has settled
+        if (c) loopGlow.paused = true
+        else ui.postDelayed({ if (!showingComments) loopGlow.paused = false }, 360)
         titleRow.visibility = if (c) View.GONE else View.VISIBLE
         miniBar.visibility = if (c) View.VISIBLE else View.GONE
         // bottom tabs slide away while reading comments (they peek back when your finger nears the bottom)
