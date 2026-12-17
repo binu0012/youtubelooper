@@ -67,23 +67,25 @@ class MainActivity : ComponentActivity() {
 
     // player state
     private lateinit var playerView: YouTubePlayerView
-    private lateinit var exo: ExoPlayer
-    private var direct = false      // true = ad-free audio player, false = YouTube's player
+    // Playback state lives in the Engine (shared with the car and the background); these just point there.
+    private val exo: ExoPlayer get() = Engine.player(this)
+    private var direct: Boolean get() = Engine.direct; set(v) { Engine.direct = v }   // true = ad-free player
     private var loadToken = 0
     private var player: YouTubePlayer? = null
     private var pending: (() -> Unit)? = null
-    private var videoId: String? = null
-    private var title = ""
-    private var a: Float? = null
-    private var b: Float? = null
-    private var loopOn = false
-    private var chapters: List<Chapter> = emptyList()
-    private var playing = false
+    private var videoId: String? get() = Engine.videoId; set(v) { Engine.videoId = v }
+    private var title: String get() = Engine.title; set(v) { Engine.title = v }
+    private var a: Float? get() = Engine.a; set(v) { Engine.a = v }
+    private var b: Float? get() = Engine.b; set(v) { Engine.b = v }
+    private var loopOn: Boolean get() = Engine.loopOn; set(v) { Engine.loopOn = v }
+    private var chapters: List<Chapter> get() = Engine.chapters; set(v) { Engine.chapters = v }
+    private var playing: Boolean get() = Engine.playing; set(v) { Engine.playing = v }
     private var cur = 0f
     private var curAt = 0L
-    private var dur = 0f
+    private var dur: Float get() = Engine.dur; set(v) { Engine.dur = v }
     private var lastSeekAt = 0L
     private var jumpAt = 0L
+    private var exoListener: Player.Listener? = null
     private var lastStateSave = 0L
     private lateinit var offline: Offline
     private var downloadingId: String? = null
@@ -229,11 +231,17 @@ class MainActivity : ComponentActivity() {
         saveState()
         ui.removeCallbacksAndMessages(null)
         MediaHub.onAction = null
-        MediaHub.session?.release()
-        MediaHub.session = null
-        MediaHub.holdWake(this, false)
-        stopService(Intent(this, PlaybackService::class.java))
-        exo.release()
+        MediaHub.onSeek = null
+        Engine.onChanged = null
+        Engine.onSongChanged = null
+        Engine.positionProvider = null
+        exoListener?.let { exo.removeListener(it) }
+        // closing the app stops the music, unless Android Auto is using it
+        if (!Engine.carConnected) {
+            exo.stop()
+            MediaHub.holdWake(this, false)
+            stopService(Intent(this, PlaybackService::class.java))
+        }
         try { playerView.release() } catch (e: Exception) { }
         io.shutdownNow()
         super.onDestroy()
@@ -1148,22 +1156,7 @@ class MainActivity : ComponentActivity() {
     // ---------- player ----------
 
     private fun setupPlayer() {
-        // Keep the last few minutes of audio after it plays ("back buffer"). Some songs can't be
-        // jumped into mid-file, so jumping back to A used to restart from 0:00; now A is still in memory.
-        val loadControl = com.google.android.exoplayer2.DefaultLoadControl.Builder()
-            .setBufferDurationsMs(30_000, 120_000, 1_500, 3_000)
-            .setBackBuffer(240_000, true)
-            .build()
-        exo = ExoPlayer.Builder(this)
-            .setLoadControl(loadControl)
-            .setWakeMode(C.WAKE_MODE_NETWORK)
-            .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
-                true
-            )
-            .build()
-        exo.setSeekParameters(com.google.android.exoplayer2.SeekParameters.EXACT) // land exactly on A
-        exo.addListener(object : Player.Listener {
+        exoListener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!direct) return
                 playing = exo.playWhenReady && exo.playbackState != Player.STATE_ENDED
@@ -1180,12 +1173,8 @@ class MainActivity : ComponentActivity() {
                 if (!direct) return
                 if (state == Player.STATE_READY && exo.duration != C.TIME_UNSET) dur = exo.duration / 1000f
                 if (state == Player.STATE_READY) fixStart()
-                if (state == Player.STATE_ENDED) {
-                    val aa = a
-                    if (loopOn && aa != null) { seek(aa); exo.play() }
-                    else if (songLoop) { seek(0f); exo.play() }
-                    else { playing = false; updateService() }
-                }
+                // looping at the end of the song is handled by the Engine
+                if (state == Player.STATE_ENDED) updateService()
                 refresh()
             }
 
@@ -1197,7 +1186,8 @@ class MainActivity : ComponentActivity() {
                 toast("Switching to YouTube's player for this song")
                 startEmbed(id, at)
             }
-        })
+        }
+        exoListener?.let { exo.addListener(it) }
 
         // Not attaching the player to the screen's lifecycle on purpose: the library pauses YouTube's
         // player whenever the app goes to the background. We release it ourselves in onDestroy.
@@ -1290,11 +1280,11 @@ class MainActivity : ComponentActivity() {
                 if (now() < target - 0.25f) seek(target)
                 if (SystemClock.elapsedRealtime() - startTargetAt > 3000) startTarget = null
             }
-            if (loopOn && playing && aa != null && bb != null && bb > aa && now() >= bb) {
+            // the ad-free player is looped by the Engine (works with the screen off and in the car)
+            if (!direct && loopOn && playing && aa != null && bb != null && bb > aa && now() >= bb) {
                 seek(aa)
                 jumpAt = SystemClock.elapsedRealtime()
             }
-            if (direct) smoothLoopVolume(aa, bb)
             seekTarget?.let { target ->
                 if (direct && exo.playbackState == Player.STATE_READY && SystemClock.elapsedRealtime() - seekAt > 250) {
                     if (now() < target - 0.4f && seekTries < 2) {
@@ -1362,17 +1352,30 @@ class MainActivity : ComponentActivity() {
     // ---------- media controls (notification + lock screen) ----------
 
     private fun setupMedia() {
-        val ms = android.media.session.MediaSession(this, "YouTubeLooper")
-        ms.setCallback(object : android.media.session.MediaSession.Callback() {
-            override fun onPlay() { if (!playing) togglePlay() }
-            override fun onPause() { if (playing) togglePlay() }
-            override fun onSeekTo(pos: Long) { userSeek(pos / 1000f) }
-            override fun onSkipToNext() { skip(10f) }
-            override fun onSkipToPrevious() { skip(-10f) }
-            override fun onCustomAction(action: String, extras: Bundle?) { mediaAction(action) }
-        })
-        MediaHub.session = ms
+        Engine.session(this)
         MediaHub.onAction = { mediaAction(it) }
+        MediaHub.onSeek = { userSeek(it) }
+        Engine.onChanged = { refresh() }
+        Engine.onSongChanged = { syncFromEngine() }
+        Engine.positionProvider = { now() }
+    }
+
+    /** A song was started from the car (or voice) while this screen is open: catch the screen up. */
+    private fun syncFromEngine() {
+        val id = videoId ?: return
+        player?.pause()
+        recent = store.recent()
+        stats = store.stats()
+        startTarget = null
+        empty.visibility = View.GONE
+        playerView.visibility = View.INVISIBLE
+        art.visibility = View.VISIBLE
+        art.setImageDrawable(null)
+        val off = offline.get(id)
+        if (off?.thumb != null) BitmapFactory.decodeFile(off.thumb.path)?.let { art.setImageBitmap(it) }
+        else loadThumb("https://i.ytimg.com/vi/$id/hqdefault.jpg", art)
+        if (!arrangedPlayer) arrange(landscape)
+        refresh(); renderFavs(); renderRecent()
     }
 
     private fun mediaAction(a: String) {
@@ -1380,51 +1383,16 @@ class MainActivity : ComponentActivity() {
             "rew" -> skip(-10f)
             "ff" -> skip(10f)
             "toggle" -> togglePlay()
+            "play" -> if (!playing) togglePlay()
+            "pause" -> if (playing) togglePlay()
             "loop" -> toggleLoop()
         }
         pushMedia()
     }
 
     private fun pushMedia(pos: Float? = null) {
-        val ms = MediaHub.session ?: return
         if (videoId == null) return
-        MediaHub.title = title
-        MediaHub.playing = playing
-        MediaHub.loopOn = loopOn
-        ms.isActive = true
-        val st = android.media.session.PlaybackState.Builder()
-            .setActions(
-                android.media.session.PlaybackState.ACTION_PLAY or android.media.session.PlaybackState.ACTION_PAUSE or
-                    android.media.session.PlaybackState.ACTION_PLAY_PAUSE or android.media.session.PlaybackState.ACTION_SEEK_TO
-            )
-            .setState(
-                if (playing) android.media.session.PlaybackState.STATE_PLAYING else android.media.session.PlaybackState.STATE_PAUSED,
-                ((pos ?: now()) * 1000).toLong(),
-                if (playing) 1f else 0f
-            )
-            .addCustomAction(android.media.session.PlaybackState.CustomAction.Builder("rew", "Back 10s", R.drawable.ic_rew10).build())
-            .addCustomAction(android.media.session.PlaybackState.CustomAction.Builder("ff", "Forward 10s", R.drawable.ic_ff10).build())
-            .addCustomAction(
-                android.media.session.PlaybackState.CustomAction.Builder(
-                    "loop", if (loopOn) "Loop on" else "Loop off",
-                    if (loopOn) R.drawable.ic_loop_on else R.drawable.ic_loop_off
-                ).build()
-            )
-            .build()
-        ms.setPlaybackState(st)
-        val aa = a
-        val bb = b
-        val md = android.media.MediaMetadata.Builder()
-            .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, title.ifBlank { "LoopTube" })
-            .putString(
-                android.media.MediaMetadata.METADATA_KEY_ARTIST,
-                if (loopOn && aa != null && bb != null) "Looping ${fmt(aa, false)} – ${fmt(bb, false)}" else "LoopTube"
-            )
-        if (dur > 0f) md.putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, (dur * 1000).toLong())
-        MediaHub.art?.let { md.putBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
-        ms.setMetadata(md.build())
-        MediaHub.holdWake(this, playing)
-        MediaHub.repost(this)
+        Engine.publish(pos ?: now())
     }
 
     private fun loadNotificationArt(id: String) {
@@ -1647,6 +1615,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         val token = ++loadToken
+        Engine.cancelPending()
         cameFromSearch = false
         loopGlow.newSong()
         showTab(0)
@@ -1789,7 +1758,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Whole-song repeat (hold the Loop button). Turning it on clears A and B. */
-    private var songLoop = false
+    private var songLoop: Boolean get() = Engine.songLoop; set(v) { Engine.songLoop = v }
 
     private fun setSongLoop(on: Boolean) {
         songLoop = on

@@ -911,6 +911,7 @@ object MediaHub {
     var loopOn = false
     var art: android.graphics.Bitmap? = null
     var onAction: ((String) -> Unit)? = null
+    var onSeek: ((Float) -> Unit)? = null
     var serviceUp = false
     private var wake: PowerManager.WakeLock? = null
 
@@ -990,7 +991,7 @@ class PlaybackService : Service() {
             startForeground(1, n)
         }
         MediaHub.serviceUp = true
-        intent?.action?.let { a -> if (a in setOf("rew", "ff", "toggle", "loop")) MediaHub.onAction?.invoke(a) }
+        intent?.action?.let { a -> if (a in setOf("rew", "ff", "toggle", "loop")) Engine.act(a) }
         return START_NOT_STICKY
     }
 
