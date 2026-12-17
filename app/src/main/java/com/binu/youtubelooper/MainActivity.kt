@@ -682,7 +682,7 @@ class MainActivity : ComponentActivity() {
         // big keys
         playBtn = iconKey(R.drawable.ic_play, iconDp = 48) { togglePlay() }
         loopBtn = iconKey(R.drawable.ic_loop_off, iconDp = 44) {
-            if (songLoop) { setSongLoop(false); return@iconKey }   // tap turns whole-song loop off
+            if (songLoop) { setWholeSongLoop(false); return@iconKey }   // tap turns whole-song loop off
             toggleLoop()
             // firm "click" when the loop turns on, a light tap when it turns off
             loopBtn.performHapticFeedback(
@@ -695,7 +695,7 @@ class MainActivity : ComponentActivity() {
         loopBtn.setOnLongClickListener {
             if (!ready()) return@setOnLongClickListener true
             loopBtn.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            setSongLoop(!songLoop)
+            setWholeSongLoop(!songLoop)
             true
         }
         toABig = iconKey(R.drawable.ic_to_a, iconDp = 40, text = "A") { backToA() }.apply {
@@ -1760,7 +1760,7 @@ class MainActivity : ComponentActivity() {
     /** Whole-song repeat (hold the Loop button). Turning it on clears A and B. */
     private var songLoop: Boolean get() = Engine.songLoop; set(v) { Engine.songLoop = v }
 
-    private fun setSongLoop(on: Boolean) {
+    private fun setWholeSongLoop(on: Boolean) {
         songLoop = on
         if (on) { loopOn = false; a = null; b = null }   // whole-song repeat clears A and B
         if (on && !playing) togglePlay()
@@ -1931,11 +1931,11 @@ class MainActivity : ComponentActivity() {
         miniB = abKey("B", { setB() }, { typeTime(false) })
         miniPlay = iconKey(R.drawable.ic_play, Colors.PANEL, 28) { togglePlay() }
         miniLoop = iconKey(R.drawable.ic_loop_off, Colors.PANEL, 24) {
-            if (songLoop) setSongLoop(false) else toggleLoop()
+            if (songLoop) setWholeSongLoop(false) else toggleLoop()
             miniLoop.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
         }.apply {
             setOnLongClickListener {
-                if (ready()) { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); setSongLoop(!songLoop) }
+                if (ready()) { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); setWholeSongLoop(!songLoop) }
                 true
             }
         }
