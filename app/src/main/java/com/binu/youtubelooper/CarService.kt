@@ -56,9 +56,9 @@ class CarService : MediaBrowserService() {
 
         when {
             parentId == ROOT -> {
+                out += item("recent", "Recently played", null, false)
                 out += item("mysongs", "My songs", "${favs.size} songs", false)
                 out += item("playlists", "Playlists", "${playlists.size}", false)
-                out += item("recent", "Recently played", null, false)
                 out += item("offline", "Offline", null, false)
             }
             parentId == "mysongs" -> favs.forEach { out += song(it) }
